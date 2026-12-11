@@ -95,6 +95,7 @@ h2,h3,h4{margin:0 0 8px 0;}
 .badge-warn{background:#fffbeb;color:var(--warn);}
 .badge-err{background:#fef2f2;color:var(--err);}
 
+.app-footer{text-align:center;font-size:12px;color:var(--muted);padding:10px 14px 16px;letter-spacing:0.4px;}.app-footer b{background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:800;}
 .bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:100%;background:#fff;border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px 8px;z-index:50;box-shadow:0 -4px 16px rgba(15,23,42,0.06);}
 .nav-item{border:none;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:5px 2px;border-radius:12px;color:var(--muted);font-size:11.5px;font-weight:600;font-family:inherit;}
 .nav-item.active{background:var(--grad-soft);color:var(--blue);}
@@ -2778,6 +2779,13 @@ function render(){
     else if(route === 'backup') root.innerHTML = renderBackup();
     else if(route === 'disclaimer') root.innerHTML = renderDisclaimer();
     else root.innerHTML = renderHome();
+    const pg = root.querySelector('.page');
+    if(pg){
+      const ft = document.createElement('div');
+      ft.className = 'app-footer';
+      ft.innerHTML = 'Developed by <b>FD Sir</b>';
+      pg.appendChild(ft);
+    }
   }catch(err){
     root.innerHTML = `<div class="page"><div class="card" style="text-align:center;">
       <h3 style="color:var(--err);">स्क्रीन लोड करने में त्रुटि</h3>
