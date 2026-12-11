@@ -412,6 +412,7 @@ function getMonthMeta(y, m){
       cookCount: state.cooks.defaultCount,
       cookRate: state.cooks.defaultRate,
       scP: 0, stP: 0, scU: 0, stU: 0,
+      bankPrevBal: 0, bankPrevManual: false, bankRecAmt: 0,
       milkHon: state.rates.milkHon,
       fuelExp: 0,
       locked: false,
@@ -520,6 +521,47 @@ function calcMonthSummary(y, m){
     milkL, costP, costU, cookHonTotal, milkHonAmt, fuelExp, grandTotal
   };
 }
+
+
+function getBankPrevBal(y, m, depth=0){
+  const mk = monthKey(y, m);
+  const meta = state.monthlyMeta[mk];
+  if(meta && meta.bankPrevManual) return num(meta.bankPrevBal);
+  if(m === 3 || depth >= 12) return num(state.openingBalance.cashBalance);
+  let py = y, pm = m - 1;
+  if(pm < 0){ pm = 11; py = y - 1; }
+  const prevPrev = getBankPrevBal(py, pm, depth + 1);
+  const prevMeta = getMonthMeta(py, pm);
+  const prevSum = calcMonthSummary(py, pm);
+  const prevExp = prevSum.costP + prevSum.costU + prevSum.cookHonTotal;
+  return +(prevPrev + num(prevMeta.bankRecAmt) - prevExp).toFixed(2);
+}
+
+window._setManualBankPrev = function(mk, val){
+  const m = state.monthlyMeta[mk];
+  if(!m || m.locked) return;
+  const trimmed = String(val==null?'':val).trim();
+  if(trimmed === ''){
+    m.bankPrevManual = false;
+    m.bankPrevBal = 0;
+    showToast('पिछला शेष ऑटो-सिंक पर सेट हो गया ✓');
+  } else {
+    m.bankPrevManual = true;
+    m.bankPrevBal = num(trimmed);
+  }
+  saveState();
+  render();
+};
+
+window._resetBankPrevAuto = function(mk){
+  const m = state.monthlyMeta[mk];
+  if(!m || m.locked) return;
+  m.bankPrevManual = false;
+  m.bankPrevBal = 0;
+  saveState();
+  showToast('पिछला शेष ऑटो-सिंक हो गया ✓');
+  render();
+};
 
 // Navigation & SVG Icons (original minimal vector set)
 function svgLogo(size=36){
@@ -1771,6 +1813,35 @@ function renderBill(){
         </div>`:''}
       </div>
 
+      ${(()=>{
+        const bPrev = getBankPrevBal(activeYear, activeMonth);
+        const bExp = sum.costP + sum.costU + sum.cookHonTotal;
+        const bClose = bPrev + num(meta.bankRecAmt) - bExp;
+        return `
+      <div class="card" style="border-top:4px solid #059669;">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div class="bold" style="color:#065f46;font-size:16px;">💰 बैंक राशि — मासिक हिसाब (₹ में)</div>
+          ${meta.bankPrevManual && !meta.locked ? `<button type="button" class="btn btn-soft btn-sm" onclick="window._resetBankPrevAuto('${mk}')">🔄 ऑटो-सिंक</button>` : `<span class="badge badge-ok">🔄 ऑटो-सिंक</span>`}
+        </div>
+        <div class="field">
+          <label>राशि पिछला शेष (गत माह अंत शेष ₹) ${meta.bankPrevManual ? '<span style="color:var(--pink);">(मैनुअल)</span>' : '<span style="color:var(--ok);">(ऑटो-सिंक — बदल भी सकते हैं)</span>'}</label>
+          <input type="number" step="0.01" class="input" value="${bPrev}" ${meta.locked?'disabled':''} onchange="window._setManualBankPrev('${mk}',this.value)" placeholder="जैसे: -37276">
+        </div>
+        <div class="field">
+          <label>इस माह प्राप्त राशि (₹)</label>
+          <input type="number" step="0.01" class="input" value="${num(meta.bankRecAmt)}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','bankRecAmt',this.value)">
+        </div>
+        <div class="field">
+          <label>कुल व्यय राशि (CC + कुक ₹)</label>
+          <div style="background:#fef3c7;color:#92400e;font-weight:800;font-size:18px;padding:12px 14px;border-radius:12px;border:1px solid #fde68a;">${f2(bExp)}</div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>अंतिम शेष राशि (माह अंत में ₹)</label>
+          <div style="background:#dcfce7;color:#166534;font-weight:800;font-size:18px;padding:12px 14px;border-radius:12px;border:1px solid #bbf7d0;">${f2(bClose)}</div>
+        </div>
+      </div>`;
+      })()}
+
       <div class="hero-card">
         <div class="row-between">
           <div>
@@ -2045,11 +2116,12 @@ function buildUCPrintHTML(){
   const s = state.school;
   const mName = `${MONTHS_HI[activeMonth]} ${activeYear}`;
   const ob = state.openingBalance;
-  const fyStart = (activeMonth >= 3 ? activeYear : activeYear - 1) + '-04-01';
+  const fyStartYr = activeMonth >= 3 ? activeYear : activeYear - 1;
+  const fyStart = `${fyStartYr}-04-01`;
+  const fyStartLabel = `01.04.${fyStartYr}`;
   const curMonthStart = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-01`;
   const curMonthEnd = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${String(sum.dim).padStart(2,'0')}`;
 
-  // Calculate FY prior receipts, current receipts, dealer/other, prior expenditure
   function grainStats(field, isWheat){
     let priorRec = 0, curRec = 0, otherSrc = 0, dealerNet = 0, priorExp = 0;
     for(const t of state.stockTxns){
@@ -2116,23 +2188,23 @@ function buildUCPrintHTML(){
   <div class="a4-page">
     <div class="a4-sec">
       <div class="a4-title">मिड डे मील योजना का मासिक उपयोगिता प्रमाण पत्र</div>
-      <div class="a4-sub">सभी कॉलम की पूर्ति आवश्यक रूप से करें • कक्षा 1 से 5 तथा 6 से 8 का पोषाहार, मानदेय एवं दूध का बिल — माह: ${mName}</div>
+      <div class="a4-sub">सभी कॉलम की पूर्ति आवश्यक रूप से करें • कक्षा 1 से 5 तथा 6 से 8 का पोषाहार मानदेय एवं दूध का बिल माह : ${mName}</div>
       <table class="a4-table compact" style="margin-top:4px;">
         <tr><td class="a4-left bold">विद्यालय का नाम</td><td colspan="3" class="a4-left">${esc(s.name)}</td><td class="bold">ग्राम पंचायत</td><td>${esc(s.panchayat)}</td><td class="bold">ब्लॉक</td><td>${esc(s.block)}</td></tr>
         <tr><td class="a4-left bold">बैंक नाम / पता</td><td colspan="3" class="a4-left">${esc(s.bankName)}</td><td class="bold">खाता संख्या</td><td>${esc(s.accountNo)}</td><td class="bold">IFSC कोड</td><td>${esc(s.ifsc)}</td></tr>
-        <tr><td class="a4-left bold">MDM कोड</td><td>${esc(s.mdmCode)}</td><td colspan="2" class="bold">इस माह का विद्यालय नामांकन :</td><td class="bold">कक्षा 1 से 5</td><td>${s.enrollP}</td><td class="bold">कक्षा 6 से 8</td><td>${s.enrollU}</td></tr>
+        <tr><td class="a4-left bold">MDM कोड</td><td>${esc(s.mdmCode)}</td><td colspan="2" class="bold">इस माह का विद्यालय नामांकन :-</td><td class="bold">कक्षा 1 से 5</td><td>${s.enrollP}</td><td class="bold">कक्षा 6 से 8</td><td>${s.enrollU}</td></tr>
       </table>
     </div>
     <table class="a4-table compact" style="flex:1;margin:5px 0;">
       <thead>
         <tr>
           <th rowspan="2" style="width:7%;">दिनांक</th>
-          <th colspan="4">कक्षा 1 से 5 (${sum.rates.grainP} ग्राम / छात्र) (दूध ${sum.rates.milkLiqP} ml)</th>
-          <th colspan="4">कक्षा 6 से 8 (${sum.rates.grainU} ग्राम / छात्र) (दूध ${sum.rates.milkLiqU} ml)</th>
+          <th colspan="4">कक्षा 1 से 5 (${sum.rates.grainP} ग्राम / प्रति छात्र) (दूध ${sum.rates.milkLiqP} ml)</th>
+          <th colspan="4">कक्षा 6 से 8 (${sum.rates.grainU} ग्राम / प्रति छात्र) (दूध ${sum.rates.milkLiqU} ml)</th>
         </tr>
         <tr>
-          <th>भोजन छात्र</th><th>गेहूं (kg)</th><th>चावल (kg)</th><th>दूध छात्र</th>
-          <th>भोजन छात्र</th><th>गेहूं (kg)</th><th>चावल (kg)</th><th>दूध छात्र</th>
+          <th>पोषाहार से लाभान्वित छात्र संख्या</th><th>गेहूं की खपत</th><th>चावल की खपत</th><th>दूध से लाभान्वित छात्र संख्या</th>
+          <th>पोषाहार से लाभान्वित छात्र संख्या</th><th>गेहूं की खपत</th><th>चावल की खपत</th><th>दूध से लाभान्वित छात्र संख्या</th>
         </tr>
       </thead>
       <tbody>
@@ -2154,35 +2226,54 @@ function buildUCPrintHTML(){
   </div>`;
 
   const col10 = sum.costP + sum.costU + sum.cookHonTotal;
-  const col18 = col10 + sum.milkHonAmt + sum.fuelExp;
+  const col17 = 0;
+  const col18 = col10 + col17;
+  const bankPrev = getBankPrevBal(activeYear, activeMonth);
+  const bankRec = num(sum.meta.bankRecAmt);
+  const bankTotAdv = bankPrev + bankRec;
+  const bankClose = bankTotAdv - col10;
+
+  let cookSC = 0, cookST = 0, cookOTH = 0;
+  if(state.cooks.list.length){
+    state.cooks.list.forEach(c => {
+      if(c.category === 'SC') cookSC++;
+      else if(c.category === 'ST') cookST++;
+      else cookOTH++;
+    });
+  } else {
+    cookOTH = num(sum.meta.cookCount);
+  }
 
   const page2 = `
-  <div class="a4-page" style="padding:10mm 9mm;">
+  <div class="a4-page" style="padding:7mm 8mm;font-size:10px;line-height:1.3;">
     <div class="a4-sec">
-      <div class="bold" style="margin-bottom:5px;font-size:12px;">1. माह ${mName} भुगतान योग्य राशि हेतु विवरण</div>
-      <table class="a4-table" style="margin-bottom:6px;">
+      <div class="bold" style="margin-bottom:3px;font-size:11px;">1. माह ${mName} भुगतान योग्य राशि हेतु विवरण</div>
+      <table class="a4-table compact" style="margin-bottom:4px;">
         <thead>
-          <tr><th>लाभान्वित छात्र 1-5 (1)</th><th>कन्वर्जन दर (2)</th><th>राशि (1×2) (3)</th><th>लाभान्वित छात्र 6-8 (4)</th><th>कन्वर्जन दर (5)</th><th>राशि (4×5) (6)</th><th>हेल्पर संख्या (7)</th><th>दर (8)</th><th>हेल्पर राशि (9)</th><th>योग 3+6+9 (10)</th></tr>
+          <tr><th>लाभान्वित छात्र संख्या 1 से 5</th><th>कुक कन्वर्जन की दर</th><th>राशि (1×2)</th><th>लाभान्वित छात्र संख्या 6 से 8</th><th>कुक कन्वर्जन की दर</th><th>राशि (4×5)</th><th>कुक कम हेल्पर की संख्या</th><th>भुगतान योग्य दर</th><th>कुक कम हेल्पर की राशि</th><th>कॉलम संख्या 3+6+9 का योग</th></tr>
+          <tr style="background:#e2e8f0;"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th></tr>
         </thead>
         <tbody>
           <tr><td>${sum.sumMP}</td><td>₹${f2(sum.rates.cookCostP)}</td><td>₹${f2(sum.costP)}</td><td>${sum.sumMU}</td><td>₹${f2(sum.rates.cookCostU)}</td><td>₹${f2(sum.costU)}</td><td>${sum.meta.cookCount}</td><td>₹${sum.meta.cookRate}</td><td>₹${f2(sum.cookHonTotal)}</td><td class="bold">₹${f2(col10)}</td></tr>
         </tbody>
       </table>
-      <table class="a4-table">
+      <table class="a4-table compact">
         <thead>
-          <tr><th>दूध छात्र 1-5 (11)</th><th>दूध दर (12)</th><th>राशि (13)</th><th>दूध छात्र 6-8 (14)</th><th>दूध दर (15)</th><th>राशि (16)</th><th>दूध गर्म/ईंधन (17)</th><th>महायोग 10+17 (18)</th><th>कार्यालय द्वारा स्वीकृत (19)</th></tr>
+          <tr><th>दूध से लाभान्वित छात्रों की संख्या 1 से 5</th><th>दूध की दर</th><th>राशि</th><th>दूध से लाभान्वित छात्रों की संख्या 6 से 8</th><th>दूध की दर</th><th>राशि</th><th>कॉलम संख्या 13+16 का योग</th><th>कॉलम संख्या 10+17 का योग</th><th>कार्यालय द्वारा भुगतान योग्य स्वीकृत राशि</th></tr>
+          <tr style="background:#e2e8f0;"><th>11</th><th>12</th><th>13</th><th>14</th><th>15</th><th>16</th><th>17</th><th>18</th><th>19</th></tr>
         </thead>
         <tbody>
-          <tr><td>${sum.sumLkP}</td><td>₹0.00</td><td>₹0.00</td><td>${sum.sumLkU}</td><td>₹0.00</td><td>₹0.00</td><td>₹${f2(sum.milkHonAmt+sum.fuelExp)}</td><td class="bold">₹${f2(col18)}</td><td></td></tr>
+          <tr><td>${sum.sumLkP}</td><td>₹0.00</td><td>₹0.00</td><td>${sum.sumLkU}</td><td>₹0.00</td><td>₹0.00</td><td>₹${f2(col17)}</td><td class="bold">₹${f2(col18)}</td><td></td></tr>
         </tbody>
       </table>
     </div>
 
     <div class="a4-sec">
-      <div class="bold" style="margin-bottom:5px;font-size:12px;">2. खाद्यान्न विवरण (मात्रा किलोग्राम में)</div>
-      <table class="a4-table">
+      <div class="bold" style="margin-bottom:3px;font-size:11px;">2. खाद्यान्न (मात्रा किलोग्राम में अंकित करें)</div>
+      <table class="a4-table compact">
         <thead>
-          <tr><th>कक्षा</th><th>अनाज</th><th>01.04 शेष (2)</th><th>सरकार से गत माह तक (3)</th><th>माह में प्राप्ति (4)</th><th>अन्य स्रोत (5)</th><th>राशन डीलर +/- (6)</th><th>कुल योग 2..6 (7)</th><th>गत माह तक व्यय (8)</th><th>माह में व्यय (9)</th><th>कुल व्यय 8+9 (10)</th><th>अंतिम शेष 7-10 (11)</th></tr>
+          <tr><th>कक्षा</th><th>अनाज</th><th>${fyStartLabel} के शेष</th><th>सरकार से ${fyStartLabel} से गत माह तक प्राप्ति</th><th>सरकार से माह के दौरान प्राप्ति</th><th>अन्य स्त्रोत से प्राप्ति</th><th>राशन डीलर से उधार लिया व दिया (+/- में दर्शावे)</th><th>कुल कॉलम संख्या (2+3+4+5+6) का योग</th><th>01.04 से गत माह तक व्यय</th><th>माह के दौरान व्यय</th><th>कुल कॉलम संख्या (8+9) का योग</th><th>माह के अंत में शेष (7-10)</th></tr>
+          <tr style="background:#e2e8f0;"><th>1</th><th></th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th></tr>
         </thead>
         <tbody>
           ${[['1 से 5','गेहूं',gWP],['1 से 5','चावल',gRP],['6 से 8','गेहूं',gWU],['6 से 8','चावल',gRU],['योग','',gTot]].map(([c,g,d])=>`
@@ -2194,47 +2285,76 @@ function buildUCPrintHTML(){
     </div>
 
     <div class="a4-sec">
-      <div class="bold" style="margin-bottom:5px;font-size:12px;">3. माह के दौरान श्रेणीवार लाभान्वित छात्र एवं कुक-कम-हेल्पर</div>
-      <table class="a4-table">
-        <thead><tr><th>1-5 (SC)</th><th>1-5 (ST)</th><th>1-5 (OTHER)</th><th>1-5 TOTAL</th><th>6-8 (SC)</th><th>6-8 (ST)</th><th>6-8 (OTHER)</th><th>6-8 TOTAL</th><th>हेल्पर कुल</th></tr></thead>
-        <tbody><tr><td contenteditable="true" class="editable-cell">${num(sum.meta.scP)}</td><td contenteditable="true" class="editable-cell">${num(sum.meta.stP)}</td><td contenteditable="true" class="editable-cell">${Math.max(0, sum.sumMP - num(sum.meta.scP) - num(sum.meta.stP))}</td><td class="bold">${sum.sumMP}</td><td contenteditable="true" class="editable-cell">${num(sum.meta.scU)}</td><td contenteditable="true" class="editable-cell">${num(sum.meta.stU)}</td><td contenteditable="true" class="editable-cell">${Math.max(0, sum.sumMU - num(sum.meta.scU) - num(sum.meta.stU))}</td><td class="bold">${sum.sumMU}</td><td>${sum.meta.cookCount}</td></tr></tbody>
+      <div class="bold" style="margin-bottom:3px;font-size:11px;">3. माह के दौरान श्रेणीवार लाभान्वित छात्र / छात्राओं / कुक कम हेल्परों की संख्या</div>
+      <table class="a4-table compact">
+        <thead>
+          <tr><th colspan="4">माह के दौरान लाभान्वित छात्र / छात्राओं की संख्या 1 से 5</th><th colspan="4">माह के दौरान लाभान्वित छात्र / छात्राओं की संख्या 6 से 8</th><th>नियुक्त कुक कम हेल्पर श्रेणी</th><th>कुक कम हेल्पर संख्या</th></tr>
+          <tr><th>SC</th><th>ST</th><th>OTHER</th><th>TOTAL</th><th>SC</th><th>ST</th><th>OTHER</th><th>TOTAL</th><th>SC</th><td>${cookSC}</td></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td rowspan="2" contenteditable="true" class="editable-cell">${num(sum.meta.scP)}</td>
+            <td rowspan="2" contenteditable="true" class="editable-cell">${num(sum.meta.stP)}</td>
+            <td rowspan="2" contenteditable="true" class="editable-cell">${Math.max(0, sum.sumMP - num(sum.meta.scP) - num(sum.meta.stP))}</td>
+            <td rowspan="2" class="bold">${sum.sumMP}</td>
+            <td rowspan="2" contenteditable="true" class="editable-cell">${num(sum.meta.scU)}</td>
+            <td rowspan="2" contenteditable="true" class="editable-cell">${num(sum.meta.stU)}</td>
+            <td rowspan="2" contenteditable="true" class="editable-cell">${Math.max(0, sum.sumMU - num(sum.meta.scU) - num(sum.meta.stU))}</td>
+            <td rowspan="2" class="bold">${sum.sumMU}</td>
+            <td class="bold" style="background:#f1f5f9;">ST</td><td>${cookST}</td>
+          </tr>
+          <tr><td class="bold" style="background:#f1f5f9;">OTHER</td><td>${cookOTH}</td></tr>
+        </tbody>
       </table>
     </div>
 
     <div class="a4-sec">
-      <div class="bold" style="margin-bottom:5px;font-size:12px;">4. कुक-कम-हेल्पर की सूचना</div>
-      <table class="a4-table">
-        <thead><tr><th>क्र.सं.</th><th>कुक-कम-हेल्पर का नाम</th><th>श्रेणी (SC/ST/OBC/OTHER)</th><th>बैंक खाता / आधार विवरण</th></tr></thead>
+      <div class="bold" style="margin-bottom:3px;font-size:11px;">4. कुक कम हेल्पर की सूचना</div>
+      <table class="a4-table compact">
+        <thead><tr><th style="width:10%;">क्रम संख्या</th><th>कुक कम हेल्पर का नाम</th><th style="width:24%;">श्रेणी SC/ST/OBC/OTHER</th><th style="width:28%;">आधार कार्ड संख्या</th></tr></thead>
         <tbody>
           ${state.cooks.list.length ? state.cooks.list.map((c,i)=>`<tr><td>${i+1}</td><td class="a4-left">${esc(c.name)}</td><td>${esc(c.category)}</td><td contenteditable="true" class="editable-cell"></td></tr>`).join('') : `<tr><td>1</td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td></tr>`}
         </tbody>
       </table>
     </div>
 
-    <div class="a4-sec">
-      <div class="bold" style="margin-bottom:5px;font-size:12px;">5. अन्य एवं 6. वित्तीय सूचना</div>
-      <table class="a4-table">
-        <tr>
-          <td class="a4-left">अधिकारी निरीक्षण: <b contenteditable="true" class="editable-cell">${sum.meta.inspectionOff}</b></td>
-          <td class="a4-left">जनप्रतिनिधि निरीक्षण: <b contenteditable="true" class="editable-cell">${sum.meta.inspectionRep}</b></td>
-          <td class="a4-left">SMC निरीक्षण: <b contenteditable="true" class="editable-cell">${sum.meta.inspectionSmc}</b></td>
-        </tr>
-        <tr>
-          <td class="a4-left">पूर्व बकाया अग्रिम राशि: <b>₹${f2(ob.cashBalance)}</b></td>
-          <td class="a4-left">माह में स्वीकृत राशि: <b contenteditable="true" class="editable-cell">₹0.00</b></td>
-          <td class="a4-left">दूध गर्म करने का मानदेय: <b>₹${f2(sum.milkHonAmt)}</b></td>
-        </tr>
-      </table>
+    <div class="a4-sec" style="display:grid;grid-template-columns:1fr 1.15fr;gap:6px;">
+      <div>
+        <div class="bold" style="margin-bottom:2px;font-size:10.8px;">5. अन्य सूचनायें</div>
+        <table class="a4-table compact">
+          <tr><th colspan="2" class="a4-left">माह के दौरान किये गये निरीक्षण (संख्या में दर्शावे)</th></tr>
+          <tr><td class="a4-left">अधिकारी द्वारा निरीक्षण</td><td contenteditable="true" class="editable-cell" style="width:24%;">${sum.meta.inspectionOff}</td></tr>
+          <tr><td class="a4-left">जनप्रतिनिधि द्वारा निरीक्षण</td><td contenteditable="true" class="editable-cell">${sum.meta.inspectionRep}</td></tr>
+          <tr><td class="a4-left">एस.एम.सी सदस्यों द्वारा निरीक्षण</td><td contenteditable="true" class="editable-cell">${sum.meta.inspectionSmc}</td></tr>
+          <tr><td class="a4-left">पेयजल सुविधा एवं वाटर टैंक की अंतिम सफाई की दिनांक</td><td contenteditable="true" class="editable-cell">${esc(sum.meta.waterCleanDate||'')}</td></tr>
+          <tr><td class="a4-left">चिकित्सा जांच की तिथि</td><td contenteditable="true" class="editable-cell">${esc(sum.meta.medCheckDate||'')}</td></tr>
+        </table>
+      </div>
+      <div>
+        <div class="bold" style="margin-bottom:2px;font-size:10.8px;">6. वित्तीय सूचना</div>
+        <table class="a4-table compact">
+          <thead><tr><th>पूर्व बकाया अग्रिम राशि</th><th>माह में स्वीकृत अग्रिम राशि</th><th>कुल अग्रिम राशि</th><th>कुकिंग कन्वर्जन / कुक कम हेल्पर बकाया भुगतान (अंतिम शेष)</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="bold">₹${f2(bankPrev)}</td>
+              <td class="bold">₹${f2(bankRec)}</td>
+              <td class="bold">₹${f2(bankTotAdv)}</td>
+              <td class="bold" style="color:${bankClose<0?'#dc2626':'#059669'};">₹${f2(bankClose)}<br><span style="font-size:8.5px;color:#dc2626;font-weight:400;">नोट: (लाल स्याही से अंकित करें)</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
-    <div class="a4-sec" style="font-size:11px;line-height:1.65;">
+    <div class="a4-sec" style="font-size:9.3px;line-height:1.42;">
       1. प्रमाणित किया जाता है कि विद्यालय में पोषाहार निर्धारित मीन्यू के अनुसार वितरित किया जा रहा है तथा प्रति सप्ताह फल वितरित किये जा रहे हैं।<br>
-      2. प्रमाणित किया जाता है कि लगाये गये कुक-कम-हेल्पर संख्या <b>${sum.meta.cookCount}</b> को माह <b>${mName}</b> तक का भुगतान उनके बैंक खाते में कर दिया गया है।<br>
-      3. प्रमाणित किया जाता है कि विद्यालय में खाद्यान्न उपलब्ध नहीं होने पर राशन डीलर से आवश्यकतानुसार गेहूं / चावल उधार लिये गये।<br>
+      2. प्रमाणित किया जाता है कि लगाये गये कुक कम हेल्पर संख्या <b>${sum.meta.cookCount}</b> को माह <b>${mName}</b> तक का भुगतान उनके बैंक खाते में कर दिया गया है।<br>
+      3. प्रमाणित किया जाता है कि विद्यालय में खाद्यान्न उपलब्ध नहीं होने पर राशन डीलर से ______ किग्रा गेहूं / चावल उधार लिये गये।<br>
       4. प्रमाणित किया जाता है कि पोषाहार पकाने एवं वितरण व्यवस्था में पूर्ण सावधानी बरती जा रही है।<br>
-      5. माह के दौरान जनसहयोग से खाद्यान्न: गेहूं 0 किग्रा, चावल 0 किग्रा।<br>
-      6. माह के दौरान उत्सव भोज / कृष्ण भोग से लाभान्वित छात्र संख्या: 0।<br>
-      <div style="margin-top:6px;font-size:11.8px;"><b>कुल बिल राशि (शब्दों में):</b> ${numberToHindiWords(col18)}</div>
+      5. माह के दौरान जनसहयोग से खाद्यान्न (यदि जनसहयोग से प्राप्त किया हो तो मात्रा अंकित करें: गेहूं 0 किग्रा, चावल 0 किग्रा)।<br>
+      6. माह के दौरान उत्सव भोज के रूप में लाभान्वित छात्र / छात्राओं की संख्या — कक्षा 1 से 5: 0, कक्षा 6 से 8: 0।<br>
+      <b>नोट :</b> 1. राशन डीलर के अतिरिक्त किसी अन्य से लिया गया खाद्यान्न लौटाने योग्य नहीं होगा। 2. उक्त प्रपत्र के सभी कॉलम की पूर्ति कर प्रतिमाह 5 तारीख तक भिजवाना सुनिश्चित करें। 3. दूध के बिल की प्रति एवं चैक संख्या जिससे भुगतान किया गया है, आवश्यक रूप से संलग्न करें।<br>
+      <b>कृष्ण भोग विवरण :</b> माह में कोई कृष्ण भोग आयोजित नहीं (शून्य)। &nbsp;|&nbsp; <b>दूध गर्म करने का मानदेय : ${sum.milkHonAmt} ₹</b>
     </div>
 
     <div class="a4-sign">
