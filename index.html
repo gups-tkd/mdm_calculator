@@ -438,22 +438,25 @@ function calcEntryMaterials(e, rates){
   const mU = (e.cooked && hasU) ? num(e.mealU) : 0;
   const lkP = (e.cooked && hasP) ? num(e.milkP) : 0;
   const lkU = (e.cooked && hasU) ? num(e.milkU) : 0;
-  const grainP_kg = (mP * rates.grainP) / 1000;
-  const grainU_kg = (mU * rates.grainU) / 1000;
-  const dalP_g = mP * rates.dalP;
-  const dalU_g = mU * rates.dalU;
-  const vegP_g = mP * rates.vegP;
-  const vegU_g = mU * rates.vegU;
-  const oilP_g = mP * rates.oilP;
-  const oilU_g = mU * rates.oilU;
+  const mealType = e.mealType || 'regular';
+  const isBhamashah = mealType === 'bhamashah_full';
+  const isZeroCC = isBhamashah || mealType === 'krishna_mdm_grain';
+  const grainP_kg = isBhamashah ? 0 : (mP * rates.grainP) / 1000;
+  const grainU_kg = isBhamashah ? 0 : (mU * rates.grainU) / 1000;
+  const dalP_g = isBhamashah ? 0 : mP * rates.dalP;
+  const dalU_g = isBhamashah ? 0 : mU * rates.dalU;
+  const vegP_g = isBhamashah ? 0 : mP * rates.vegP;
+  const vegU_g = isBhamashah ? 0 : mU * rates.vegU;
+  const oilP_g = isBhamashah ? 0 : mP * rates.oilP;
+  const oilU_g = isBhamashah ? 0 : mU * rates.oilU;
   const mpP_g = lkP * rates.milkPowP;
   const mpU_g = lkU * rates.milkPowU;
   const sugP_g = lkP * rates.sugarP;
   const sugU_g = lkU * rates.sugarU;
   const milkP_L = (lkP * rates.milkLiqP) / 1000;
   const milkU_L = (lkU * rates.milkLiqU) / 1000;
-  const costP = mP * rates.cookCostP;
-  const costU = mU * rates.cookCostU;
+  const costP = isZeroCC ? 0 : mP * rates.cookCostP;
+  const costU = isZeroCC ? 0 : mU * rates.cookCostU;
   const milkSugarAmtP = lkP * rates.milkSugarRateP;
   const milkSugarAmtU = lkU * rates.milkSugarRateU;
   return {
@@ -478,7 +481,7 @@ function calcMonthSummary(y, m){
   let sumMP = 0, sumMU = 0, sumLkP = 0, sumLkU = 0;
   let wheatP = 0, wheatU = 0, riceP = 0, riceU = 0;
   let dal_g = 0, veg_g = 0, oil_g = 0, mpP_g = 0, mpU_g = 0, sugP_g = 0, sugU_g = 0, milkL = 0;
-  let costP = 0, costU = 0;
+  let costP = 0, costU = 0, krishnaDays = 0, krishnaMP = 0, krishnaMU = 0;
 
   for(let d=1; d<=dim; d++){
     const iso = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
@@ -501,6 +504,7 @@ function calcMonthSummary(y, m){
       sugP_g += c.sugP_g; sugU_g += c.sugU_g;
       milkL += c.milkTot_L;
       costP += c.costP; costU += c.costU;
+      if(e.mealType && e.mealType !== 'regular'){ krishnaDays++; krishnaMP += c.mP; krishnaMU += c.mU; }
     } else if(!isSun && !hol){
       emptyWorkDays++;
     }
@@ -518,7 +522,7 @@ function calcMonthSummary(y, m){
     dal_kg: dal_g/1000, veg_kg: veg_g/1000, oil_kg: oil_g/1000,
     mpP_kg: mpP_g/1000, mpU_kg: mpU_g/1000, mpTot_kg: (mpP_g+mpU_g)/1000,
     sugP_kg: sugP_g/1000, sugU_kg: sugU_g/1000, sugTot_kg: (sugP_g+sugU_g)/1000,
-    milkL, costP, costU, cookHonTotal, milkHonAmt, fuelExp, grandTotal
+    milkL, costP, costU, cookHonTotal, milkHonAmt, fuelExp, grandTotal, krishnaDays, krishnaMP, krishnaMU
   };
 }
 
@@ -830,8 +834,9 @@ function renderEntry(){
   const rates = getMonthRates(y, m);
   const existing = state.entries[iso];
   const defGrain = state.weeklyGrain[dow] || 'गेहूं';
-  const cur = existing ? {...existing} : {
+  const cur = existing ? {mealType:'regular', ...existing} : {
     cooked: true,
+    mealType: 'regular',
     grain: defGrain,
     mealP: state.school.enrollP || 0,
     mealU: state.school.enrollU || 0,
@@ -873,8 +878,18 @@ function renderEntry(){
 
       <div class="card" style="margin-top:10px;">
         <div class="row-between">
-          <div class="bold">आज भोजन बना</div>
+          <div class="bold">आज भोजन बना (हाँ / नहीं)</div>
           <label class="switch"><input type="checkbox" id="e_cooked" ${cur.cooked?'checked':''} onchange="window._liveEntryCalc()"><span class="slider"></span></label>
+        </div>
+        <div id="e_mealType_wrap" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:${cur.cooked?'block':'none'};">
+          <div class="field" style="margin-bottom:0;">
+            <label>🍲 खाद्यान्न व CC खर्च का प्रकार (कृष्ण भोग / दान)</label>
+            <select id="e_mealType" class="input" onchange="window._liveEntryCalc()">
+              <option value="regular" ${cur.mealType==='regular'?'selected':''}>नियमित MDM (खाद्यान्न MDM से + CC सामान्य)</option>
+              <option value="bhamashah_full" ${cur.mealType==='bhamashah_full'?'selected':''}>1. दान / भामाशाह से आया (MDM खाद्यान्न 0 + CC ₹0)</option>
+              <option value="krishna_mdm_grain" ${cur.mealType==='krishna_mdm_grain'?'selected':''}>2. कृष्ण भोग — खाद्यान्न MDM से खर्च, लेकिन CC ₹0</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -952,12 +967,15 @@ window._liveEntryCalc = function(){
   const dt = new Date(entryDateStr + 'T00:00:00');
   const rates = getMonthRates(dt.getFullYear(), dt.getMonth());
   const cooked = document.getElementById('e_cooked').checked;
+  const mtWrap = document.getElementById('e_mealType_wrap');
+  if(mtWrap) mtWrap.style.display = cooked ? 'block' : 'none';
+  const mealType = document.getElementById('e_mealType') ? document.getElementById('e_mealType').value : 'regular';
   const grain = document.getElementById('e_grain').value;
   const mP = document.getElementById('e_mP') ? num(document.getElementById('e_mP').value) : 0;
   const mU = document.getElementById('e_mU') ? num(document.getElementById('e_mU').value) : 0;
   const lkP = document.getElementById('e_lkP') ? num(document.getElementById('e_lkP').value) : 0;
   const lkU = document.getElementById('e_lkU') ? num(document.getElementById('e_lkU').value) : 0;
-  const c = calcEntryMaterials({cooked, grain, mealP:mP, mealU:mU, milkP:lkP, milkU:lkU}, rates);
+  const c = calcEntryMaterials({cooked, mealType, grain, mealP:mP, mealU:mU, milkP:lkP, milkU:lkU}, rates);
   const hasP = state.school.classes !== 'u';
   const hasU = state.school.classes !== 'p';
   document.getElementById('e_live_summary').innerHTML = renderEntryCalcHTML(grain, c, hasP, hasU);
@@ -977,6 +995,7 @@ window._saveEntry = function(iso){
   const dt = new Date(iso + 'T00:00:00');
   const rates = getMonthRates(dt.getFullYear(), dt.getMonth());
   const cooked = document.getElementById('e_cooked').checked;
+  const mealType = document.getElementById('e_mealType') ? document.getElementById('e_mealType').value : 'regular';
   const grain = document.getElementById('e_grain').value;
   const mealP = document.getElementById('e_mP') ? Math.max(0, parseInt(document.getElementById('e_mP').value)||0) : 0;
   const mealU = document.getElementById('e_mU') ? Math.max(0, parseInt(document.getElementById('e_mU').value)||0) : 0;
@@ -991,7 +1010,7 @@ window._saveEntry = function(iso){
     applyStockDelta(state.entries[iso].ded, +1);
   }
 
-  const entryObj = {cooked, grain, mealP, mealU, milkP, milkU, tasterName, tasterRole, tasteQuality};
+  const entryObj = {cooked, mealType, grain, mealP, mealU, milkP, milkU, tasterName, tasterRole, tasteQuality};
   const c = calcEntryMaterials(entryObj, rates);
   const ded = {
     wheatP: grain==='गेहूं' ? c.grainP_kg : 0,
@@ -1298,7 +1317,8 @@ function renderRegister(){
     const e = state.entries[iso];
     let mid = '';
     if(e && e.cooked){
-      mid = `<div class="bold" style="font-size:14px;">🍽️ ${num(e.mealP)+num(e.mealU)} (${esc(e.grain)}) &nbsp; 🥛 ${num(e.milkP)+num(e.milkU)}</div>
+      const kbBadge = e.mealType==='bhamashah_full' ? ' <span class="badge badge-ok">🙏 दान/भामाशाह (MDM+CC ₹0)</span>' : (e.mealType==='krishna_mdm_grain' ? ' <span class="badge badge-warn">🙏 कृष्ण भोग (CC ₹0)</span>' : '');
+      mid = `<div class="bold" style="font-size:14px;">🍽️ ${num(e.mealP)+num(e.mealU)} (${esc(e.grain)}) &nbsp; 🥛 ${num(e.milkP)+num(e.milkU)}${kbBadge}</div>
              <div class="small muted">प्रा: ${e.mealP} | उ.प्रा: ${e.mealU}${e.tasterName?' • ✓ '+esc(e.tasterName):''}</div>`;
     } else if(e && !e.cooked){
       mid = `<span class="badge badge-warn">भोजन नहीं बना</span>`;
@@ -2352,9 +2372,9 @@ function buildUCPrintHTML(){
       3. प्रमाणित किया जाता है कि विद्यालय में खाद्यान्न उपलब्ध नहीं होने पर राशन डीलर से ______ किग्रा गेहूं / चावल उधार लिये गये।<br>
       4. प्रमाणित किया जाता है कि पोषाहार पकाने एवं वितरण व्यवस्था में पूर्ण सावधानी बरती जा रही है।<br>
       5. माह के दौरान जनसहयोग से खाद्यान्न (यदि जनसहयोग से प्राप्त किया हो तो मात्रा अंकित करें: गेहूं 0 किग्रा, चावल 0 किग्रा)।<br>
-      6. माह के दौरान उत्सव भोज के रूप में लाभान्वित छात्र / छात्राओं की संख्या — कक्षा 1 से 5: 0, कक्षा 6 से 8: 0।<br>
+      6. माह के दौरान उत्सव भोज / कृष्ण भोग के रूप में लाभान्वित छात्र / छात्राओं की संख्या — कक्षा 1 से 5: <b>${sum.krishnaMP}</b>, कक्षा 6 से 8: <b>${sum.krishnaMU}</b>।<br>
       <b>नोट :</b> 1. राशन डीलर के अतिरिक्त किसी अन्य से लिया गया खाद्यान्न लौटाने योग्य नहीं होगा। 2. उक्त प्रपत्र के सभी कॉलम की पूर्ति कर प्रतिमाह 5 तारीख तक भिजवाना सुनिश्चित करें। 3. दूध के बिल की प्रति एवं चैक संख्या जिससे भुगतान किया गया है, आवश्यक रूप से संलग्न करें।<br>
-      <b>कृष्ण भोग विवरण :</b> माह में कोई कृष्ण भोग आयोजित नहीं (शून्य)। &nbsp;|&nbsp; <b>दूध गर्म करने का मानदेय : ${sum.milkHonAmt} ₹</b>
+      <b>कृष्ण भोग विवरण :</b> ${sum.krishnaDays>0 ? `माह में ${sum.krishnaDays} दिवस कृष्ण भोग आयोजित (प्रा. ${sum.krishnaMP}, उ.प्रा. ${sum.krishnaMU})।` : 'माह में कोई कृष्ण भोग आयोजित नहीं (शून्य)।'} &nbsp;|&nbsp; <b>दूध गर्म करने का मानदेय : ${sum.milkHonAmt} ₹</b>
     </div>
 
     <div class="a4-sign">
