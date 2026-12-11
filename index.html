@@ -40,7 +40,8 @@ input[type=number]::-webkit-inner-spin-button,
 input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
 input[type=number]{-moz-appearance:textfield;appearance:textfield;}
 
-.app-shell{width:100%;max-width:100%;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:84px;}@media(min-width:768px){.app-shell,.bottom-nav,.modal-sheet{max-width:520px;}}
+.app-shell{width:100%;max-width:100%;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:84px;}@media(min-width:1024px) and (hover:hover) and (pointer:fine){.app-shell,.bottom-nav,.modal-sheet{max-width:540px;}}
+.my-picker{display:flex;align-items:center;gap:6px;flex:1;justify-content:center;}.my-select{padding:7px 8px;border:1.5px solid var(--border);border-radius:10px;font-size:14.5px;font-weight:700;color:var(--blue-dark);background:#fff;font-family:inherit;outline:none;width:auto;}
 .topbar{position:sticky;top:0;z-index:40;background:var(--grad);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 3px 12px rgba(29,78,216,0.22);}
 .topbar-left{display:flex;align-items:center;gap:10px;min-width:0;}
 .topbar-title{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -1029,8 +1030,14 @@ function renderBulkEntry(){
       </div>
 
       <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">🗓️ माह-वार चयन (माह व वर्ष चुनें)</div>
+        <div class="row-between" style="margin-bottom:10px;">
+          <button type="button" class="icon-btn" style="background:var(--blue-soft);color:var(--blue);" onclick="window._shiftMonth(-1)">‹</button>
+          ${renderMonthYearSelects('window._setMonthYear')}
+          <button type="button" class="icon-btn" style="background:var(--blue-soft);color:var(--blue);" onclick="window._shiftMonth(1)">›</button>
+        </div>
         <div class="row-between" style="margin-bottom:8px;">
-          <div class="bold" style="color:var(--blue-dark);">📅 दिनांक अवधि चुनें</div>
+          <div class="small bold muted">दिनांक अवधि (${MONTHS_HI[activeMonth]} ${activeYear})</div>
           <div class="row" style="gap:6px;">
             <button type="button" class="btn btn-soft btn-sm" onclick="window._setBulkRange('${mStart}','${mEnd}')">पूरा माह</button>
             <button type="button" class="btn btn-pink-soft btn-sm" onclick="window._setBulkRange('${mStart}','${todayISO < mStart ? mStart : (todayISO > mEnd ? mEnd : todayISO)}')">आज तक</button>
@@ -1267,9 +1274,9 @@ function renderRegister(){
       </div>
     </div>
     <div class="page">
-      <div class="card row-between" style="padding:10px 14px;">
+      <div class="card row-between" style="padding:10px 12px;">
         <button class="icon-btn" style="background:var(--blue-soft);color:var(--blue);" onclick="window._shiftMonth(-1)">‹</button>
-        <div class="bold" style="font-size:17px;color:var(--blue-dark);">${MONTHS_HI[activeMonth]} ${activeYear}</div>
+        ${renderMonthYearSelects('window._setMonthYear')}
         <button class="icon-btn" style="background:var(--blue-soft);color:var(--blue);" onclick="window._shiftMonth(1)">›</button>
       </div>
 
@@ -1299,6 +1306,28 @@ window._shiftMonth = function(delta){
   if(activeMonth > 11){ activeMonth = 0; activeYear++; }
   render();
 };
+
+window._setMonthYear = function(y, m){
+  activeYear = parseInt(y) || activeYear;
+  activeMonth = parseInt(m);
+  if(isNaN(activeMonth) || activeMonth < 0 || activeMonth > 11) activeMonth = 0;
+  render();
+};
+
+function renderMonthYearSelects(onChangeFn){
+  const fn = onChangeFn || 'window._setMonthYear';
+  const years = [2025, 2026, 2027, 2028];
+  if(!years.includes(activeYear)) years.push(activeYear);
+  years.sort();
+  return `<div class="my-picker">
+    <select class="my-select" aria-label="माह चुनें" onchange="${fn}(${activeYear}, this.value)">
+      ${MONTHS_HI.map((mn, idx)=>`<option value="${idx}" ${idx===activeMonth?'selected':''}>${mn}</option>`).join('')}
+    </select>
+    <select class="my-select" aria-label="वर्ष चुनें" onchange="${fn}(this.value, ${activeMonth})">
+      ${years.map(yr=>`<option value="${yr}" ${yr===activeYear?'selected':''}>${yr}</option>`).join('')}
+    </select>
+  </div>`;
+}
 
 // ---------------- STOCK & 1 APRIL OPENING BALANCE ----------------
 const TXN_TYPES = [
@@ -1559,9 +1588,9 @@ function renderHolidays(){
         </div>
       </div>
 
-      <div class="card row-between" style="padding:10px 14px;">
+      <div class="card row-between" style="padding:10px 12px;">
         <button class="icon-btn" style="background:var(--blue-soft);color:var(--blue);" onclick="window._shiftMonth(-1)">‹</button>
-        <div class="bold" style="font-size:16px;color:var(--blue-dark);">${MONTHS_HI[activeMonth]} ${activeYear}</div>
+        ${renderMonthYearSelects('window._setMonthYear')}
         <button class="icon-btn" style="background:var(--blue-soft);color:var(--blue);" onclick="window._shiftMonth(1)">›</button>
       </div>
 
@@ -1672,14 +1701,12 @@ function renderBill(){
     </div>
     <div class="page">
       <div class="hero-card" style="padding:12px 14px;">
-        <div class="row-between">
+        <div class="row-between" style="margin-bottom:6px;">
           <button class="icon-btn" onclick="window._shiftMonth(-1)">‹</button>
-          <div style="text-align:center;">
-            <div class="bold" style="font-size:18px;">${MONTHS_HI[activeMonth]} ${activeYear}</div>
-            <div style="font-size:12.5px;opacity:0.92;">${sum.mealDays} भोजन दिवस • ₹${f2(sum.grandTotal)}</div>
-          </div>
+          ${renderMonthYearSelects('window._setMonthYear')}
           <button class="icon-btn" onclick="window._shiftMonth(1)">›</button>
         </div>
+        <div style="text-align:center;font-size:13px;opacity:0.95;">${sum.mealDays} भोजन दिवस • ₹${f2(sum.grandTotal)}</div>
       </div>
 
       <div class="card">
