@@ -886,7 +886,7 @@ function renderEntry(){
             <label>🍲 खाद्यान्न व CC खर्च का प्रकार (कृष्ण भोग / दान)</label>
             <select id="e_mealType" class="input" onchange="window._liveEntryCalc()">
               <option value="regular" ${cur.mealType==='regular'?'selected':''}>नियमित MDM (खाद्यान्न MDM से + CC सामान्य)</option>
-              <option value="bhamashah_full" ${cur.mealType==='bhamashah_full'?'selected':''}>1. दान / भामाशाह से आया (MDM खाद्यान्न 0 + CC ₹0)</option>
+              <option value="bhamashah_full" ${cur.mealType==='bhamashah_full'?'selected':''}>1. कृष्ण भोग भामाशाह से आया (MDM खाद्यान्न 0 + CC ₹0)</option>
               <option value="krishna_mdm_grain" ${cur.mealType==='krishna_mdm_grain'?'selected':''}>2. कृष्ण भोग — खाद्यान्न MDM से खर्च, लेकिन CC ₹0</option>
             </select>
           </div>
@@ -1317,7 +1317,7 @@ function renderRegister(){
     const e = state.entries[iso];
     let mid = '';
     if(e && e.cooked){
-      const kbBadge = e.mealType==='bhamashah_full' ? ' <span class="badge badge-ok">🙏 दान/भामाशाह (MDM+CC ₹0)</span>' : (e.mealType==='krishna_mdm_grain' ? ' <span class="badge badge-warn">🙏 कृष्ण भोग (CC ₹0)</span>' : '');
+      const kbBadge = e.mealType==='bhamashah_full' ? ' <span class="badge badge-ok">🙏 कृष्ण भोग भामाशाह (MDM+CC ₹0)</span>' : (e.mealType==='krishna_mdm_grain' ? ' <span class="badge badge-warn">🙏 कृष्ण भोग (CC ₹0)</span>' : '');
       mid = `<div class="bold" style="font-size:14px;">🍽️ ${num(e.mealP)+num(e.mealU)} (${esc(e.grain)}) &nbsp; 🥛 ${num(e.milkP)+num(e.milkU)}${kbBadge}</div>
              <div class="small muted">प्रा: ${e.mealP} | उ.प्रा: ${e.mealU}${e.tasterName?' • ✓ '+esc(e.tasterName):''}</div>`;
     } else if(e && !e.cooked){
