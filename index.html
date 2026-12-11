@@ -504,9 +504,11 @@ function calcMonthSummary(y, m){
       emptyWorkDays++;
     }
   }
-  const cookHonTotal = mealDays > 0 ? num(meta.cookCount) * num(meta.cookRate) : 0;
-  const milkHonAmt = (sumLkP + sumLkU) > 0 ? num(meta.milkHon) : 0;
-  const fuelExp = num(meta.fuelExp);
+  costP = Math.round(costP);
+  costU = Math.round(costU);
+  const cookHonTotal = mealDays > 0 ? Math.round(num(meta.cookCount) * num(meta.cookRate)) : 0;
+  const milkHonAmt = (sumLkP + sumLkU) > 0 ? Math.round(num(meta.milkHon)) : 0;
+  const fuelExp = Math.round(num(meta.fuelExp));
   const grandTotal = costP + costU + cookHonTotal + milkHonAmt + fuelExp;
   return {
     dim, rates, meta, workDays, mealDays, emptyWorkDays,
