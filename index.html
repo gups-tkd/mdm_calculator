@@ -1752,7 +1752,10 @@ function renderBill(){
         <div class="bold" style="color:var(--blue-dark);margin-bottom:10px;">🖨️ A4 सरकारी प्रपत्र (प्रिंट / PDF)</div>
         <button class="btn btn-primary" style="margin-bottom:8px;" onclick="window._openPrint('uc')">📄 मासिक उपयोगिता प्रमाण पत्र (UC — 2 पेज A4)</button>
         <button class="btn btn-pink" style="margin-bottom:8px;" onclick="window._openPrint('cbeo')">🥛 CBEO कार्यालय दूध सूचना (1 पेज A4)</button>
-        <button class="btn btn-outline" style="margin-bottom:8px;" onclick="window._openPrint('adcf')">📊 वार्षिक ADCF फॉर्मेट (${esc(fy)} — 2 पेज A4)</button>
+        <div class="grid2" style="margin-bottom:8px;">
+          <button class="btn btn-soft" onclick="window._go('adcfEntry')">📝 ADCF Entry</button>
+          <button class="btn btn-outline" onclick="window._openPrint('adcf')">📊 ADCF PDF (${esc(fy)})</button>
+        </div>
         <button class="btn btn-soft" onclick="window._openPrint('tasting')">🍲 भोजन चखना सत्यापन रजिस्टर (A4)</button>
       </div>
     </div>
@@ -1792,7 +1795,7 @@ function renderMore(){
         <div class="list-item" onclick="window._go('rates')"><div class="row"><span>⚙️</span><div><div class="bold">दरें व साप्ताहिक अनाज</div><div class="small muted">पकाने की लागत, मात्राएँ व सोम–शनि अनाज</div></div></div><span>›</span></div>
         <div class="list-item" onclick="window._go('cooks')"><div class="row"><span>👩‍🍳</span><div><div class="bold">कुक-कम-हेल्पर</div><div class="small muted">डिफ़ॉल्ट संख्या, मानदेय व नाम सूची</div></div></div><span>›</span></div>
         <div class="list-item" onclick="window._go('holidays')"><div class="row"><span>📅</span><div><div class="bold">अवकाश (शिविरा पंचांग)</div><div class="small muted">ग्रीष्म, शीतकालीन, मध्यावधि व स्थानीय अवकाश</div></div></div><span>›</span></div>
-        <div class="list-item" onclick="window._openPrint('adcf')"><div class="row"><span>📊</span><div><div class="bold">वार्षिक ADCF फॉर्मेट (${esc(fy)})</div><div class="small muted">वित्तीय वर्ष के अंत का 2-पेज प्रपत्र</div></div></div><span>›</span></div>
+        <div class="list-item" onclick="window._go('adcfEntry')"><div class="row"><span>📝</span><div><div class="bold">ADCF Entry (${esc(fy)})</div><div class="small muted">वार्षिक ADCF का आवश्यक डेटा भरें व ऑटो-सिंक PDF निकालें</div></div></div><span>›</span></div>
       </div>
 
       <div class="card">
@@ -2290,102 +2293,374 @@ function buildCBEOPrintHTML(){
   </div>`;
 }
 
+
+function getADCFData(fy){
+  if(!state.adcf) state.adcf = {};
+  if(!state.adcf[fy]){
+    state.adcf[fy] = {
+      schoolType: 'Government',
+      area: 'Rural',
+      en: {
+        sc:  {bvB:0,bvG:0, pB:0,pG:0, uB:0,uG:0},
+        st:  {bvB:0,bvG:0, pB:0,pG:0, uB:0,uG:0},
+        obc: {bvB:0,bvG:0, pB:0,pG:0, uB:0,uG:0},
+        gen: {bvB:0,bvG:0, pB:0,pG:0, uB:0,uG:0}
+      },
+      aadhaar: {bv:0, p:state.school.enrollP||0, u:state.school.enrollU||0},
+      aadhaarAuth: {bv:0, p:state.school.enrollP||0, u:state.school.enrollU||0},
+      kitchenType: 'School Kitchen',
+      cookMode: 'Gas',
+      sepBank: 'Yes',
+      fundMode: 'Bank',
+      cbs: 'Yes',
+      weighing: 'Yes', weighingYr: '2023',
+      heightTool: 'Yes', heightYr: '2023',
+      water: 'Tap Water',
+      toilet: 'Separate for both',
+      electricity: 'Yes',
+      sng: 'Yes',
+      swh: 'Yes',
+      t1Name:'', t1Mob:state.school.mobile||'', t1Email:'',
+      t2Name:'', t2Mob:state.school.mobile||'', t2Email:'',
+      t3Name:'', t3Mob:'', t3Email:'',
+      utensilCook: 'Yes', utensilCookYr: '2022',
+      utensilEat: 'Yes', utensilEatSrc: 'MME',
+      kcsStatus: 'Complete', kcsYr: '2018',
+      kcsUse: 'In Use',
+      location: 'Normal',
+      gasNo: '', gasAgency: '',
+      kgLand: 'Yes', kgWater: 'Yes'
+    };
+  }
+  return state.adcf[fy];
+}
+
+function renderADCFEntry(){
+  const fy = getFY(new Date(activeYear, activeMonth, 1));
+  const d = getADCFData(fy);
+  const en = d.en;
+  const sel = (id, opts, val) => `<select id="${id}" class="input">${opts.map(o=>`<option value="${esc(o)}" ${val===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+  return `
+    <div class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" onclick="window._go('bill')">←</button>
+        <div class="topbar-title">ADCF Entry (${esc(fy)})</div>
+      </div>
+      <button class="pill-btn" onclick="window._openPrint('adcf')">🖨️ ADCF PDF</button>
+    </div>
+    <div class="page">
+      <div class="soft-card small">
+        <b>ऑटो-सिंक सक्रिय:</b> विद्यालय विवरण, कुक-कम-हेल्पर और अप्रैल से मार्च का मासिक MDM सारांश अपने-आप सिंक होगा। नीचे केवल अतिरिक्त ADCF विवरण भरें।
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">1. विद्यालय प्रकार व क्षेत्र</div>
+        <div class="grid2">
+          <div class="field" style="margin-bottom:0;"><label>School Type</label>${sel('ad_stype',['Government','Local Body','EGS/AIE','NCLP','Madarsa/Maqtab'],d.schoolType)}</div>
+          <div class="field" style="margin-bottom:0;"><label>Area</label>${sel('ad_area',['Rural','Urban'],d.area)}</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">2 (A). श्रेणीवार नामांकन (Boys / Girls)</div>
+        ${[['sc','SC'],['st','ST'],['obc','OBC'],['gen','GENERAL']].map(([k,lbl])=>`
+          <div style="border-bottom:1px solid var(--border);padding:8px 0;">
+            <div class="bold small" style="color:var(--pink);margin-bottom:5px;">${lbl}</div>
+            <div class="grid3">
+              <div><label class="small muted">Bal Vatika B/G</label><div class="row" style="gap:4px;"><input type="number" id="en_${k}_bvB" class="input" style="padding:6px;" value="${en[k].bvB}"><input type="number" id="en_${k}_bvG" class="input" style="padding:6px;" value="${en[k].bvG}"></div></div>
+              <div><label class="small muted">1-5 B/G</label><div class="row" style="gap:4px;"><input type="number" id="en_${k}_pB" class="input" style="padding:6px;" value="${en[k].pB}"><input type="number" id="en_${k}_pG" class="input" style="padding:6px;" value="${en[k].pG}"></div></div>
+              <div><label class="small muted">6-8 B/G</label><div class="row" style="gap:4px;"><input type="number" id="en_${k}_uB" class="input" style="padding:6px;" value="${en[k].uB}"><input type="number" id="en_${k}_uG" class="input" style="padding:6px;" value="${en[k].uG}"></div></div>
+            </div>
+          </div>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">2 (B). Aadhaar Enrollment (संख्या)</div>
+        <div class="small muted" style="margin-bottom:4px;">Children Having Aadhaar (Bal Vatika / 1-5 / 6-8)</div>
+        <div class="grid3" style="margin-bottom:8px;">
+          <input type="number" id="ad_aa_bv" class="input" value="${d.aadhaar.bv}" placeholder="BV">
+          <input type="number" id="ad_aa_p" class="input" value="${d.aadhaar.p}" placeholder="1-5">
+          <input type="number" id="ad_aa_u" class="input" value="${d.aadhaar.u}" placeholder="6-8">
+        </div>
+        <div class="small muted" style="margin-bottom:4px;">Authenticated Aadhaar (Bal Vatika / 1-5 / 6-8)</div>
+        <div class="grid3">
+          <input type="number" id="ad_au_bv" class="input" value="${d.aadhaarAuth.bv}" placeholder="BV">
+          <input type="number" id="ad_au_p" class="input" value="${d.aadhaarAuth.p}" placeholder="1-5">
+          <input type="number" id="ad_au_u" class="input" value="${d.aadhaarAuth.u}" placeholder="6-8">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">3. Kitchen &amp; 4. Bank Options</div>
+        <div class="grid2">
+          <div class="field"><label>Type of Kitchen</label>${sel('ad_ktype',['School Kitchen','Centralized (NGO)','Centralized (SHG)','Centralized (Cluster)'],d.kitchenType)}</div>
+          <div class="field"><label>Mode of Cooking</label>${sel('ad_cmode',['Gas','Firewood','Kerosene Stove','Any other'],d.cookMode)}</div>
+        </div>
+        <div class="grid3">
+          <div class="field" style="margin-bottom:0;"><label>Separate A/C</label>${sel('ad_sep',['Yes','No'],d.sepBank)}</div>
+          <div class="field" style="margin-bottom:0;"><label>Fund Mode</label>${sel('ad_fmode',['Bank','Cash'],d.fundMode)}</div>
+          <div class="field" style="margin-bottom:0;"><label>CBS A/C</label>${sel('ad_cbs',['Yes','No'],d.cbs)}</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">6. Health &amp; 7. Infrastructure</div>
+        <div class="grid2">
+          <div class="field"><label>Weighing Machine</label>${sel('ad_w',['Yes','No'],d.weighing)}</div>
+          <div class="field"><label>Year</label><input id="ad_wyr" class="input" value="${esc(d.weighingYr)}"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Height Tool</label>${sel('ad_h',['Yes','No'],d.heightTool)}</div>
+          <div class="field"><label>Year</label><input id="ad_hyr" class="input" value="${esc(d.heightYr)}"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Drinking Water</label>${sel('ad_wat',['Tap Water','Hand pump','Storage','Water Harvesting','No Source'],d.water)}</div>
+          <div class="field"><label>Toilet</label>${sel('ad_toi',['Separate for both','Only Boys','Only Girls','Common','No Toilet'],d.toilet)}</div>
+        </div>
+        <div class="grid3">
+          <div class="field" style="margin-bottom:0;"><label>Electricity</label>${sel('ad_ele',['Yes','No'],d.electricity)}</div>
+          <div class="field" style="margin-bottom:0;"><label>SNG</label>${sel('ad_sng',['Yes','No'],d.sng)}</div>
+          <div class="field" style="margin-bottom:0;"><label>SWH</label>${sel('ad_swh',['Yes','No'],d.swh)}</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">8. Teacher Details (MDMS)</div>
+        <div class="field"><label>Principal / Headmaster (Name, Mobile, Email)</label>
+          <input id="ad_t1n" class="input" style="margin-bottom:6px;" value="${esc(d.t1Name)}" placeholder="नाम">
+          <div class="grid2"><input id="ad_t1m" class="input" value="${esc(d.t1Mob)}" placeholder="मोबाइल"><input id="ad_t1e" class="input" value="${esc(d.t1Email)}" placeholder="Email"></div>
+        </div>
+        <div class="field"><label>MDM Incharge (Name, Mobile, Email)</label>
+          <input id="ad_t2n" class="input" style="margin-bottom:6px;" value="${esc(d.t2Name)}" placeholder="नाम">
+          <div class="grid2"><input id="ad_t2m" class="input" value="${esc(d.t2Mob)}" placeholder="मोबाइल"><input id="ad_t2e" class="input" value="${esc(d.t2Email)}" placeholder="Email"></div>
+        </div>
+        <div class="field" style="margin-bottom:0;"><label>Teacher (Name, Mobile, Email)</label>
+          <input id="ad_t3n" class="input" style="margin-bottom:6px;" value="${esc(d.t3Name)}" placeholder="नाम">
+          <div class="grid2"><input id="ad_t3m" class="input" value="${esc(d.t3Mob)}" placeholder="मोबाइल"><input id="ad_t3e" class="input" value="${esc(d.t3Email)}" placeholder="Email"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">9-13. Utensils, Store, Location, Gas &amp; Garden</div>
+        <div class="grid2">
+          <div class="field"><label>9(1) Cooking Utensils</label>${sel('ad_uc',['Yes','No'],d.utensilCook)}</div>
+          <div class="field"><label>Year</label><input id="ad_ucyr" class="input" value="${esc(d.utensilCookYr)}"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>9(2) Eating Utensils</label>${sel('ad_ue',['Yes','No'],d.utensilEat)}</div>
+          <div class="field"><label>Source</label>${sel('ad_uesrc',['MME','Community Convergence'],d.utensilEatSrc)}</div>
+        </div>
+        <div class="grid3">
+          <div class="field"><label>10. Store</label>${sel('ad_kcs',['Complete','In Progress','Yet to Start'],d.kcsStatus)}</div>
+          <div class="field"><label>Year</label><input id="ad_kcsyr" class="input" value="${esc(d.kcsYr)}"></div>
+          <div class="field"><label>10A. Use</label>${sel('ad_kcsuse',['In Use','Not in Use'],d.kcsUse)}</div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>11. Location</label>${sel('ad_loc',['Normal','Hilly','Saline'],d.location)}</div>
+          <div class="field"><label>12. Gas Connection No.</label><input id="ad_gas" class="input" value="${esc(d.gasNo)}" placeholder="Gas No."></div>
+        </div>
+        <div class="grid2">
+          <div class="field" style="margin-bottom:0;"><label>13A. Land Available</label>${sel('ad_kgl',['Yes','No'],d.kgLand)}</div>
+          <div class="field" style="margin-bottom:0;"><label>13B. Water Available</label>${sel('ad_kgw',['Yes','No'],d.kgWater)}</div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" style="margin-bottom:8px;" onclick="window._saveADCFEntry('${esc(fy)}', false)">✓ ADCF डेटा सेव करें</button>
+      <button class="btn btn-pink" onclick="window._saveADCFEntry('${esc(fy)}', true)">✓ सेव करें व ADCF PDF देखें</button>
+    </div>`;
+}
+
+window._saveADCFEntry = function(fy, openPdf){
+  const d = getADCFData(fy);
+  const g = id => (document.getElementById(id)?.value || '').trim();
+  const gi = id => Math.max(0, parseInt(document.getElementById(id)?.value)||0);
+  d.schoolType = g('ad_stype');
+  d.area = g('ad_area');
+  ['sc','st','obc','gen'].forEach(k=>{
+    d.en[k] = {
+      bvB: gi(`en_${k}_bvB`), bvG: gi(`en_${k}_bvG`),
+      pB:  gi(`en_${k}_pB`),  pG:  gi(`en_${k}_pG`),
+      uB:  gi(`en_${k}_uB`),  uG:  gi(`en_${k}_uG`)
+    };
+  });
+  d.aadhaar = {bv: gi('ad_aa_bv'), p: gi('ad_aa_p'), u: gi('ad_aa_u')};
+  d.aadhaarAuth = {bv: gi('ad_au_bv'), p: gi('ad_au_p'), u: gi('ad_au_u')};
+  d.kitchenType = g('ad_ktype');
+  d.cookMode = g('ad_cmode');
+  d.sepBank = g('ad_sep');
+  d.fundMode = g('ad_fmode');
+  d.cbs = g('ad_cbs');
+  d.weighing = g('ad_w'); d.weighingYr = g('ad_wyr');
+  d.heightTool = g('ad_h'); d.heightYr = g('ad_hyr');
+  d.water = g('ad_wat'); d.toilet = g('ad_toi');
+  d.electricity = g('ad_ele'); d.sng = g('ad_sng'); d.swh = g('ad_swh');
+  d.t1Name = g('ad_t1n'); d.t1Mob = g('ad_t1m'); d.t1Email = g('ad_t1e');
+  d.t2Name = g('ad_t2n'); d.t2Mob = g('ad_t2m'); d.t2Email = g('ad_t2e');
+  d.t3Name = g('ad_t3n'); d.t3Mob = g('ad_t3m'); d.t3Email = g('ad_t3e');
+  d.utensilCook = g('ad_uc'); d.utensilCookYr = g('ad_ucyr');
+  d.utensilEat = g('ad_ue'); d.utensilEatSrc = g('ad_uesrc');
+  d.kcsStatus = g('ad_kcs'); d.kcsYr = g('ad_kcsyr'); d.kcsUse = g('ad_kcsuse');
+  d.location = g('ad_loc'); d.gasNo = g('ad_gas');
+  d.kgLand = g('ad_kgl'); d.kgWater = g('ad_kgw');
+  saveState();
+  showToast('ADCF डेटा सेव हो गया ✓');
+  if(openPdf) window._openPrint('adcf');
+};
+
 function buildADCFPrintHTML(){
   const fy = getFY(new Date(activeYear, activeMonth, 1));
+  const startYr = parseInt(fy.split('-')[0]) || activeYear;
   const s = state.school;
+  const d = getADCFData(fy);
+  const en = d.en;
   const cb = (checked=false) => `<span class="cb-box" onclick="this.textContent=this.textContent==='✓'?'':'✓'">${checked?'✓':''}</span>`;
+
+  // Enrollment totals
+  const cats = [['sc','1) SC'],['st','2) ST'],['obc','3) OBC'],['gen','4) GENERAL']];
+  let tot = {bvB:0,bvG:0,bvT:0, pB:0,pG:0,pT:0, uB:0,uG:0,uT:0};
+  const enRows = cats.map(([k,lbl])=>{
+    const r = en[k];
+    const bvT = r.bvB+r.bvG, pT = r.pB+r.pG, uT = r.uB+r.uG;
+    tot.bvB+=r.bvB; tot.bvG+=r.bvG; tot.bvT+=bvT;
+    tot.pB+=r.pB; tot.pG+=r.pG; tot.pT+=pT;
+    tot.uB+=r.uB; tot.uG+=r.uG; tot.uT+=uT;
+    return `<tr><td class="a4-left">${lbl}</td><td>${r.bvB}</td><td>${r.bvG}</td><td class="bold">${bvT}</td><td>${r.pB}</td><td>${r.pG}</td><td class="bold">${pT}</td><td>${r.uB}</td><td>${r.uG}</td><td class="bold">${uT}</td></tr>`;
+  }).join('');
+
+  const aaTot = d.aadhaar.bv + d.aadhaar.p + d.aadhaar.u;
+  const auTot = d.aadhaarAuth.bv + d.aadhaarAuth.p + d.aadhaarAuth.u;
+
+  // Auto-Sync April to March Monthly MDM Summary
+  const fyMonths = [
+    [startYr, 3, 'Apr'], [startYr, 4, 'May'], [startYr, 5, 'Jun'],
+    [startYr, 6, 'Jul'], [startYr, 7, 'Aug'], [startYr, 8, 'Sep'],
+    [startYr, 9, 'Oct'], [startYr, 10, 'Nov'], [startYr, 11, 'Dec'],
+    [startYr+1, 0, 'Jan'], [startYr+1, 1, 'Feb'], [startYr+1, 2, 'Mar']
+  ];
+  let yrDays=0, yrMP=0, yrMU=0, yrWheat=0, yrRice=0, yrConv=0, yrCook=0;
+  const mRows = fyMonths.map(([y, m, lbl])=>{
+    const ms = calcMonthSummary(y, m);
+    const w = ms.wheatP + ms.wheatU;
+    const r = ms.riceP + ms.riceU;
+    const conv = ms.costP + ms.costU;
+    const totM = ms.sumMP + ms.sumMU;
+    yrDays += ms.mealDays; yrMP += ms.sumMP; yrMU += ms.sumMU;
+    yrWheat += w; yrRice += r; yrConv += conv; yrCook += ms.cookHonTotal;
+    return `<tr><td>${lbl}</td><td>${ms.mealDays}</td><td>${ms.sumMP}</td><td>${ms.sumMU}</td><td>${totM}</td><td>${f3(w)}</td><td>${f3(r)}</td><td>${f2(conv)}</td><td>${ms.cookHonTotal.toFixed(0)}</td></tr>`;
+  }).join('');
+
   return `
-  <div class="a4-page" style="font-size:11px;padding:10mm 9mm;">
-    <div class="a4-title">Pradhan Mantri Poshan Shakti Nirman (PM POSHAN)</div>
-    <div class="a4-sub">School Annual Data Capture Format (ADCF) — Academic / Financial Year: ${esc(fy)}</div>
-    <div style="font-size:9.5px;margin-bottom:4px;"><b>MDM CODE:</b> ${esc(s.mdmCode)} &nbsp;|&nbsp; <b>UDISE+ Code:</b> ${esc(s.diseCode)}</div>
+  <div class="a4-page" style="font-size:10.5px;padding:8mm 8mm;">
+    <div class="a4-sec">
+      <div class="a4-title">Pradhan Mantri Poshan Shakti Nirman (PM POSHAN)</div>
+      <div class="a4-sub">School Annual Data Capture Format (ADCF) • Instructions: 1) Keep Enrollment Register 2) Keep Account Register</div>
+      <div style="font-size:10.5px;margin-bottom:4px;display:flex;justify-content:space-between;">
+        <span><b>MDM CODE:</b> ${esc(s.mdmCode)}</span>
+        <span><b>Academic Year:</b> ${startYr} (${esc(fy)})</span>
+        <span><b>1(A). DISE Code:</b> ${esc(s.diseCode)}</span>
+      </div>
+      <div class="bold" style="margin-bottom:3px;">1. School Details</div>
+      <table class="a4-table compact">
+        <tr><td class="a4-left bold">School Name</td><td colspan="3" class="a4-left">${esc(s.name)}</td><td class="bold">School Code</td><td>${esc(s.mdmCode)}</td></tr>
+        <tr><td class="a4-left bold">Category</td><td colspan="5" class="a4-left">${cb(s.classes==='p')}1) Primary &nbsp; ${cb(s.classes==='u')}2) Upper Primary &nbsp; ${cb(s.classes==='both')}3) Primary with Upper Primary &nbsp; ${cb()}4) Primary with Sec./Sr.Sec.</td></tr>
+        <tr><td class="a4-left bold">School Type</td><td colspan="3" class="a4-left">${cb(d.schoolType==='Government')}1) Govt &nbsp; ${cb(d.schoolType==='Local Body')}2) Local Body &nbsp; ${cb(d.schoolType==='EGS/AIE')}3) EGS/AIE &nbsp; ${cb(d.schoolType==='NCLP')}4) NCLP &nbsp; ${cb(d.schoolType==='Madarsa/Maqtab')}5) Madarsa</td><td class="bold">Area</td><td class="a4-left">${cb(d.area==='Rural')}1) Rural ${cb(d.area==='Urban')}2) Urban</td></tr>
+        <tr><td class="a4-left bold">Village / Ward</td><td class="a4-left">${esc(s.panchayat)}</td><td class="bold">Block</td><td class="a4-left">${esc(s.block)}</td><td class="bold">District / State</td><td class="a4-left">${esc(s.district)} / ${esc(s.state||'Rajasthan')}</td></tr>
+      </table>
+    </div>
 
-    <div class="bold">1. School Details</div>
-    <table class="a4-table">
-      <tr><td class="a4-left bold">School Name</td><td colspan="3" class="a4-left">${esc(s.name)}</td><td class="bold">Category</td><td class="a4-left">${cb(s.classes==='p')}Primary ${cb(s.classes==='u')}Upper Pri. ${cb(s.classes==='both')}Pri.+UP</td></tr>
-      <tr><td class="a4-left bold">School Type</td><td colspan="3" class="a4-left">${cb(true)}Government ${cb()}Local Body ${cb()}Madarsa</td><td class="bold">Area</td><td class="a4-left">${cb(true)}Rural ${cb()}Urban</td></tr>
-      <tr><td class="a4-left bold">Village/Panchayat</td><td class="a4-left">${esc(s.panchayat)}</td><td class="bold">Block</td><td class="a4-left">${esc(s.block)}</td><td class="bold">District / State</td><td class="a4-left">${esc(s.district)} / ${esc(s.state||'Rajasthan')}</td></tr>
-    </table>
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:3px;">2 (A). Enrollment (Social Category Wise)</div>
+      <table class="a4-table compact">
+        <thead><tr><th rowspan="2">Social Category</th><th colspan="3">Bal Vatika</th><th colspan="3">Primary (1-5)</th><th colspan="3">Upper Primary (6-8)</th></tr>
+        <tr><th>Boys</th><th>Girls</th><th>Total</th><th>Boys</th><th>Girls</th><th>Total</th><th>Boys</th><th>Girls</th><th>Total</th></tr></thead>
+        <tbody>
+          ${enRows}
+          <tr style="font-weight:700;background:#f8fafc;"><td class="a4-left">TOTAL</td><td>${tot.bvB}</td><td>${tot.bvG}</td><td>${tot.bvT}</td><td>${tot.pB}</td><td>${tot.pG}</td><td>${tot.pT||s.enrollP}</td><td>${tot.uB}</td><td>${tot.uG}</td><td>${tot.uT||s.enrollU}</td></tr>
+        </tbody>
+      </table>
+    </div>
 
-    <div class="bold" style="margin-top:5px;">2 (A). Enrollment (Social Category Wise)</div>
-    <table class="a4-table">
-      <thead><tr><th rowspan="2">Social Category</th><th colspan="3">Bal Vatika</th><th colspan="3">Primary (1-5)</th><th colspan="3">Upper Primary (6-8)</th></tr>
-      <tr><th>Boys</th><th>Girls</th><th>Total</th><th>Boys</th><th>Girls</th><th>Total</th><th>Boys</th><th>Girls</th><th>Total</th></tr></thead>
-      <tbody>
-        ${['1) SC','2) ST','3) OBC','4) GENERAL'].map(cat=>`<tr><td class="a4-left">${cat}</td>${'<td></td>'.repeat(9).replace(/<td>/g,'<td contenteditable="true" class="editable-cell">')}</tr>`).join('')}
-        <tr style="font-weight:700;background:#f8fafc;"><td class="a4-left">TOTAL</td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell">0</td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell">${s.enrollP}</td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell">${s.enrollU}</td></tr>
-      </tbody>
-    </table>
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:3px;">2 (B). Aadhaar Enrollment</div>
+      <table class="a4-table compact">
+        <thead><tr><th>Particulars</th><th>Bal Vatika</th><th>Primary (1-5)</th><th>Upper Primary (6-8)</th><th>Total</th></tr></thead>
+        <tbody>
+          <tr><td class="a4-left">Children Having Aadhaar</td><td>${d.aadhaar.bv}</td><td>${d.aadhaar.p}</td><td>${d.aadhaar.u}</td><td class="bold">${aaTot}</td></tr>
+          <tr><td class="a4-left">Children Having Authenticated Aadhaar</td><td>${d.aadhaarAuth.bv}</td><td>${d.aadhaarAuth.p}</td><td>${d.aadhaarAuth.u}</td><td class="bold">${auTot}</td></tr>
+        </tbody>
+      </table>
+    </div>
 
-    <div class="bold" style="margin-top:5px;">2 (B). Aadhaar Enrollment</div>
-    <table class="a4-table">
-      <thead><tr><th>Detail</th><th>Bal Vatika</th><th>Primary</th><th>Upper Primary</th></tr></thead>
-      <tbody>
-        <tr><td class="a4-left">Children Having Aadhaar</td><td contenteditable="true" class="editable-cell">0</td><td contenteditable="true" class="editable-cell">${s.enrollP}</td><td contenteditable="true" class="editable-cell">${s.enrollU}</td></tr>
-        <tr><td class="a4-left">Children Having Authenticated Aadhaar</td><td contenteditable="true" class="editable-cell">0</td><td contenteditable="true" class="editable-cell">${s.enrollP}</td><td contenteditable="true" class="editable-cell">${s.enrollU}</td></tr>
-      </tbody>
-    </table>
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:3px;">3. Kitchen &amp; 4. School Bank Account Details</div>
+      <table class="a4-table compact">
+        <tr><td class="a4-left bold">Type of Kitchen</td><td colspan="3" class="a4-left">${cb(d.kitchenType==='School Kitchen')}1) School Kitchen &nbsp; ${cb(d.kitchenType!=='School Kitchen')}2) Centralized: ${cb(d.kitchenType==='Centralized (NGO)')}NGO ${cb(d.kitchenType==='Centralized (SHG)')}SHG ${cb(d.kitchenType==='Centralized (Cluster)')}Cluster</td></tr>
+        <tr><td class="a4-left bold">Mode of Cooking</td><td colspan="3" class="a4-left">${cb(d.cookMode==='Firewood')}1) Firewood &nbsp; ${cb(d.cookMode==='Gas')}2) Gas &nbsp; ${cb(d.cookMode==='Kerosene Stove')}3) Kerosene &nbsp; ${cb(d.cookMode==='Any other')}4) Any other</td></tr>
+        <tr><td class="a4-left bold">Separate Bank Account for MDM</td><td class="a4-left">${cb(d.sepBank==='Yes')}Yes ${cb(d.sepBank==='No')}No</td><td class="a4-left bold">Mode of Receiving Funds</td><td class="a4-left">${cb(d.fundMode==='Bank')}Bank ${cb(d.fundMode==='Cash')}Cash</td></tr>
+        <tr><td class="a4-left bold">Name of Bank</td><td class="a4-left">${esc(s.bankName)}</td><td class="a4-left bold">CBS Account</td><td class="a4-left">${cb(d.cbs==='Yes')}Yes ${cb(d.cbs==='No')}No</td></tr>
+        <tr><td class="a4-left bold">Bank IFSC Code</td><td class="a4-left">${esc(s.ifsc)}</td><td class="a4-left bold">Account No.</td><td class="a4-left">${esc(s.accountNo)}</td></tr>
+      </table>
+    </div>
 
-    <div class="bold" style="margin-top:5px;">3. Kitchen &amp; 4. School Bank Account Details</div>
-    <table class="a4-table">
-      <tr><td class="a4-left bold">Type of Kitchen</td><td colspan="3" class="a4-left">${cb(true)}School Kitchen &nbsp; ${cb()}Centralized (NGO / SHG / Cluster)</td></tr>
-      <tr><td class="a4-left bold">Mode of Cooking</td><td colspan="3" class="a4-left">${cb()}Firewood &nbsp; ${cb(true)}Gas &nbsp; ${cb()}Kerosene &nbsp; ${cb()}Other</td></tr>
-      <tr><td class="a4-left bold">Separate MDM Bank A/C</td><td class="a4-left">${cb(true)}Yes ${cb()}No</td><td class="a4-left bold">Mode of Receiving Funds</td><td class="a4-left">${cb(true)}Bank ${cb()}Cash</td></tr>
-      <tr><td class="a4-left bold">Name of Bank</td><td class="a4-left">${esc(s.bankName)}</td><td class="a4-left bold">IFSC Code</td><td class="a4-left">${esc(s.ifsc)}</td></tr>
-      <tr><td class="a4-left bold">Account No.</td><td class="a4-left">${esc(s.accountNo)}</td><td class="a4-left bold">CBS Account</td><td class="a4-left">${cb(true)}Yes ${cb()}No</td></tr>
-    </table>
-
-    <div class="bold" style="margin-top:5px;">5. Cook-cum-Helper Details</div>
-    <table class="a4-table">
-      <thead><tr><th>Cook Name</th><th>Gender (M/F)</th><th>Category</th><th>BPL (Y/N)</th><th>Payment Mode</th><th>Honorarium/Mo (₹)</th><th>Remarks</th></tr></thead>
-      <tbody>
-        ${(state.cooks.list.length ? state.cooks.list : [{name:'',gender:'F',category:'',bpl:'No',paymentMode:'Bank'}]).map(c=>`
-        <tr><td contenteditable="true" class="editable-cell a4-left">${esc(c.name)}</td><td contenteditable="true" class="editable-cell">${esc(c.gender)}</td><td contenteditable="true" class="editable-cell">${esc(c.category)}</td><td contenteditable="true" class="editable-cell">${esc(c.bpl)}</td><td contenteditable="true" class="editable-cell">${esc(c.paymentMode)}</td><td contenteditable="true" class="editable-cell">${state.cooks.defaultRate}</td><td contenteditable="true" class="editable-cell"></td></tr>`).join('')}
-      </tbody>
-    </table>
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:3px;">5. Cook-cum-Helper Details</div>
+      <table class="a4-table compact">
+        <thead><tr><th>Cook Name</th><th>Gender (M/F)</th><th>Category</th><th>BPL (Y/N)</th><th>Mode of Payment</th><th>Honorarium/Month (₹)</th><th>Remarks / A/c</th></tr></thead>
+        <tbody>
+          ${(state.cooks.list.length ? state.cooks.list : [{name:'',gender:'F',category:'',bpl:'No',paymentMode:'Bank'},{name:'',gender:'',category:'',bpl:'',paymentMode:''}]).map(c=>`
+          <tr><td class="a4-left">${esc(c.name)}</td><td>${esc(c.gender)}</td><td>${esc(c.category)}</td><td>${esc(c.bpl)}</td><td>${esc(c.paymentMode)}</td><td>${c.name?state.cooks.defaultRate:''}</td><td></td></tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
   </div>
 
-  <div class="a4-page" style="font-size:11px;padding:10mm 9mm;">
-    <div class="bold">6. School Health Programme</div>
-    <table class="a4-table">
-      <tr><td class="a4-left">Weighing Machine Available: ${cb(true)}Yes ${cb()}No</td><td class="a4-left">Year of procurement: <span contenteditable="true" class="editable-cell">2024</span></td></tr>
-      <tr><td class="a4-left">Height Measurement Tool: ${cb(true)}Yes ${cb()}No</td><td class="a4-left">Year of procurement / painting: <span contenteditable="true" class="editable-cell">2024</span></td></tr>
-    </table>
+  <div class="a4-page" style="font-size:10px;padding:7mm 8mm;">
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:2px;">6. School Health Programme &amp; 7. Infrastructure</div>
+      <table class="a4-table compact">
+        <tr><td class="a4-left">Weighing Machine: ${cb(d.weighing==='Yes')}Yes ${cb(d.weighing==='No')}No (Yr: <b>${esc(d.weighingYr)}</b>)</td><td class="a4-left">Height Measurement Tool: ${cb(d.heightTool==='Yes')}Yes ${cb(d.heightTool==='No')}No (Yr: <b>${esc(d.heightYr)}</b>)</td></tr>
+        <tr><td class="a4-left" colspan="2"><b>Drinking Water:</b> ${cb(d.water==='Tap Water')}Tap Water ${cb(d.water==='Hand pump')}Hand pump ${cb(d.water==='Storage')}Storage ${cb(d.water==='Water Harvesting')}Water Harvesting ${cb(d.water==='No Source')}No Source</td></tr>
+        <tr><td class="a4-left" colspan="2"><b>Toilet:</b> ${cb(d.toilet==='Only Boys')}Only Boys ${cb(d.toilet==='Only Girls')}Only Girls ${cb(d.toilet==='Separate for both')}Separate for both ${cb(d.toilet==='Common')}Common ${cb(d.toilet==='No Toilet')}No Toilet</td></tr>
+        <tr><td class="a4-left"><b>Electricity:</b> ${cb(d.electricity==='Yes')}Yes ${cb(d.electricity==='No')}No &nbsp;|&nbsp; <b>SNG:</b> ${cb(d.sng==='Yes')}Yes ${cb(d.sng==='No')}No</td><td class="a4-left"><b>SWH:</b> ${cb(d.swh==='Yes')}Yes ${cb(d.swh==='No')}No</td></tr>
+      </table>
+    </div>
 
-    <div class="bold" style="margin-top:6px;">7. Infrastructure</div>
-    <table class="a4-table">
-      <tr><td class="a4-left bold">Drinking Water</td><td class="a4-left">${cb(true)}Tap Water &nbsp; ${cb()}Hand pump &nbsp; ${cb()}Storage &nbsp; ${cb()}Water Harvesting &nbsp; ${cb()}No Source</td></tr>
-      <tr><td class="a4-left bold">Toilet Facility</td><td class="a4-left">${cb()}Only Boys &nbsp; ${cb()}Only Girls &nbsp; ${cb(true)}Separate for both &nbsp; ${cb()}Common &nbsp; ${cb()}No Toilet</td></tr>
-      <tr><td class="a4-left bold">Electricity</td><td class="a4-left">${cb(true)}Yes ${cb()}No &nbsp;|&nbsp; <b>School Nutrition Garden (SNG):</b> ${cb()}Yes ${cb(true)}No &nbsp;|&nbsp; <b>Water Harvesting:</b> ${cb()}Yes ${cb(true)}No</td></tr>
-    </table>
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:2px;">8. Teacher Details</div>
+      <table class="a4-table compact">
+        <thead><tr><th>Teacher Name</th><th>Designation</th><th>Mobile Number</th><th>Email ID</th></tr></thead>
+        <tbody>
+          <tr><td class="a4-left">${esc(d.t1Name)}</td><td>Principal / Headmaster</td><td>${esc(d.t1Mob)}</td><td>${esc(d.t1Email)}</td></tr>
+          <tr><td class="a4-left">${esc(d.t2Name)}</td><td>MDM Incharge</td><td>${esc(d.t2Mob)}</td><td>${esc(d.t2Email)}</td></tr>
+          <tr><td class="a4-left">${esc(d.t3Name)}</td><td>Teacher</td><td>${esc(d.t3Mob)}</td><td>${esc(d.t3Email)}</td></tr>
+        </tbody>
+      </table>
+    </div>
 
-    <div class="bold" style="margin-top:6px;">8. Teacher Details (Supervising MDMS)</div>
-    <table class="a4-table">
-      <thead><tr><th>Teacher Name</th><th>Designation</th><th>Mobile Number</th><th>Email ID</th></tr></thead>
-      <tbody>
-        <tr><td contenteditable="true" class="editable-cell"></td><td>Principal / Headmaster</td><td contenteditable="true" class="editable-cell">${esc(s.mobile)}</td><td contenteditable="true" class="editable-cell"></td></tr>
-        <tr><td contenteditable="true" class="editable-cell"></td><td>MDM Incharge</td><td contenteditable="true" class="editable-cell">${esc(s.mobile)}</td><td contenteditable="true" class="editable-cell"></td></tr>
-        <tr><td contenteditable="true" class="editable-cell"></td><td>Teacher</td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td></tr>
-      </tbody>
-    </table>
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:2px;">9. Kitchen Utensils, 10. Kitchen-cum-Store &amp; 11-13. Location, Gas &amp; Garden</div>
+      <table class="a4-table compact">
+        <tr><td class="a4-left">9(1) Utensils Cooking/Serving: ${cb(d.utensilCook==='Yes')}Yes ${cb(d.utensilCook==='No')}No (Yr: ${esc(d.utensilCookYr)})</td><td class="a4-left">9(2) Utensils for Eating: ${cb(d.utensilEat==='Yes')}Yes ${cb(d.utensilEat==='No')}No (${esc(d.utensilEatSrc)})</td></tr>
+        <tr><td class="a4-left">10. Kitchen-cum-Store: ${cb(d.kcsStatus==='Complete')}${esc(d.kcsStatus)} (${esc(d.kcsYr)})</td><td class="a4-left">10A. Status: ${cb(d.kcsUse==='In Use')}In Use ${cb(d.kcsUse==='Not in Use')}Not in Use</td></tr>
+        <tr><td class="a4-left">11. Location: ${cb(d.location==='Hilly')}Hilly ${cb(d.location==='Saline')}Saline ${cb(d.location==='Normal')}Normal</td><td class="a4-left">12. Gas Connection No.: <b>${esc(d.gasNo)}</b></td></tr>
+        <tr><td class="a4-left">13. Kitchen Garden — A. Land Available: ${cb(d.kgLand==='Yes')}Yes ${cb(d.kgLand==='No')}No</td><td class="a4-left">B. Water Available: ${cb(d.kgWater==='Yes')}Yes ${cb(d.kgWater==='No')}No</td></tr>
+      </table>
+    </div>
 
-    <div class="bold" style="margin-top:6px;">9. Kitchen Utensils &amp; 10. Kitchen-cum-Store</div>
-    <table class="a4-table">
-      <tr><td class="a4-left">Utensils for Cooking/Serving: ${cb(true)}Yes ${cb()}No</td><td class="a4-left">Year: <span contenteditable="true" class="editable-cell">____</span></td></tr>
-      <tr><td class="a4-left">Utensils for Eating: ${cb(true)}Yes ${cb()}No</td><td class="a4-left">Purchased from: ${cb(true)}MME ${cb()}Community Convergence</td></tr>
-      <tr><td class="a4-left">Kitchen-cum-Store Sanctioned: ${cb(true)}Yes ${cb()}No</td><td class="a4-left">Progress: ${cb(true)}Complete ${cb()}In Progress ${cb()}Yet to Start</td></tr>
-      <tr><td class="a4-left">10A. Status: ${cb(true)}Available in Use ${cb()}Available, not in use</td><td class="a4-left">Construction/Repair Year: <span contenteditable="true" class="editable-cell">____</span></td></tr>
-    </table>
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:2px;color:#1e3a8a;">Annual Monthly MDM Summary (Auto-Sync: April to March - Session ${esc(fy)})</div>
+      <table class="a4-table compact">
+        <thead><tr><th>Month</th><th>Days</th><th>Meals 1-5</th><th>Meals 6-8</th><th>Total Meals</th><th>Wheat (kg)</th><th>Rice (kg)</th><th>Conv. Cost (₹)</th><th>Cook Hon. (₹)</th></tr></thead>
+        <tbody>
+          ${mRows}
+          <tr style="font-weight:700;background:#f8fafc;"><td>TOTAL</td><td>${yrDays}</td><td>${yrMP}</td><td>${yrMU}</td><td>${yrMP+yrMU}</td><td>${f3(yrWheat)}</td><td>${f3(yrRice)}</td><td>₹${f2(yrConv)}</td><td>₹${yrCook.toFixed(0)}</td></tr>
+        </tbody>
+      </table>
+    </div>
 
-    <div class="bold" style="margin-top:6px;">11. Geographical Location, 12. Gas Connection &amp; 13. Kitchen Garden</div>
-    <table class="a4-table">
-      <tr><td class="a4-left">11. Location: ${cb()}Hilly &nbsp; ${cb()}Saline &nbsp; ${cb(true)}Normal</td><td class="a4-left">13. Kitchen Garden — Land: ${cb(true)}Yes ${cb()}No | Water: ${cb(true)}Yes ${cb()}No</td></tr>
-      <tr><td class="a4-left">12. Gas Connection No.: <span contenteditable="true" class="editable-cell">____________</span></td><td class="a4-left">Name of Gas Agency: <span contenteditable="true" class="editable-cell">____________</span></td></tr>
-    </table>
-
-    <div style="display:flex;justify-content:space-between;margin-top:55px;font-size:11px;">
-      <div><b>Signature of the SMC Chairperson</b></div>
-      <div><b>Signature of Head Teacher (with Seal)</b></div>
+    <div class="a4-sign">
+      <div><b>Signature of the SMC Chairperson</b><br><span style="font-size:9.5px;">(Name &amp; Seal)</span></div>
+      <div style="text-align:right;"><b>Signature of Head Teacher</b><br><span style="font-size:9.5px;">(With School Seal - For BEEO Office)</span></div>
     </div>
   </div>`;
 }
@@ -2489,6 +2764,7 @@ function render(){
     else if(route === 'udhar') root.innerHTML = renderUdhar();
     else if(route === 'holidays') root.innerHTML = renderHolidays();
     else if(route === 'bill') root.innerHTML = renderBill();
+    else if(route === 'adcfEntry') root.innerHTML = renderADCFEntry();
     else if(route === 'more') root.innerHTML = renderMore();
     else if(route === 'rates') root.innerHTML = renderRates();
     else if(route === 'cooks') root.innerHTML = renderCooks();
