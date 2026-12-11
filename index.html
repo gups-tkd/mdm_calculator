@@ -411,6 +411,7 @@ function getMonthMeta(y, m){
     state.monthlyMeta[mk] = {
       cookCount: state.cooks.defaultCount,
       cookRate: state.cooks.defaultRate,
+      scP: 0, stP: 0, scU: 0, stU: 0,
       milkHon: state.rates.milkHon,
       fuelExp: 0,
       locked: false,
@@ -1745,6 +1746,29 @@ function renderBill(){
         </div>
       </div>
 
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:4px;">3. माह के दौरान श्रेणीवार लाभान्वित छात्र (UC हेतु)</div>
+        <div class="small muted" style="margin-bottom:10px;">SC व ST भरें — OTHER अपने-आप कुल लाभान्वित से सेट हो जाएगा।</div>
+        ${state.school.classes!=='u'?`
+        <div style="margin-bottom:10px;">
+          <div class="small bold" style="color:var(--blue);margin-bottom:5px;">कक्षा 1 से 5 (कुल: ${sum.sumMP})</div>
+          <div class="grid3">
+            <div class="field" style="margin-bottom:0;"><label>1-5 (SC)</label><input type="number" class="input" value="${num(meta.scP)}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','scP',this.value)"></div>
+            <div class="field" style="margin-bottom:0;"><label>1-5 (ST)</label><input type="number" class="input" value="${num(meta.stP)}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','stP',this.value)"></div>
+            <div class="field" style="margin-bottom:0;"><label>1-5 (OTHER)</label><input type="number" class="input" style="background:#f8fafc;font-weight:700;" value="${Math.max(0, sum.sumMP - num(meta.scP) - num(meta.stP))}" readonly></div>
+          </div>
+        </div>`:''}
+        ${state.school.classes!=='p'?`
+        <div>
+          <div class="small bold" style="color:var(--pink);margin-bottom:5px;">कक्षा 6 से 8 (कुल: ${sum.sumMU})</div>
+          <div class="grid3">
+            <div class="field" style="margin-bottom:0;"><label>6-8 (SC)</label><input type="number" class="input" value="${num(meta.scU)}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','scU',this.value)"></div>
+            <div class="field" style="margin-bottom:0;"><label>6-8 (ST)</label><input type="number" class="input" value="${num(meta.stU)}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','stU',this.value)"></div>
+            <div class="field" style="margin-bottom:0;"><label>6-8 (OTHER)</label><input type="number" class="input" style="background:#f8fafc;font-weight:700;" value="${Math.max(0, sum.sumMU - num(meta.scU) - num(meta.stU))}" readonly></div>
+          </div>
+        </div>`:''}
+      </div>
+
       <div class="hero-card">
         <div class="row-between">
           <div>
@@ -2171,7 +2195,7 @@ function buildUCPrintHTML(){
       <div class="bold" style="margin-bottom:5px;font-size:12px;">3. माह के दौरान श्रेणीवार लाभान्वित छात्र एवं कुक-कम-हेल्पर</div>
       <table class="a4-table">
         <thead><tr><th>1-5 (SC)</th><th>1-5 (ST)</th><th>1-5 (OTHER)</th><th>1-5 TOTAL</th><th>6-8 (SC)</th><th>6-8 (ST)</th><th>6-8 (OTHER)</th><th>6-8 TOTAL</th><th>हेल्पर कुल</th></tr></thead>
-        <tbody><tr><td contenteditable="true" class="editable-cell">0</td><td contenteditable="true" class="editable-cell">0</td><td contenteditable="true" class="editable-cell">${sum.sumMP}</td><td class="bold">${sum.sumMP}</td><td contenteditable="true" class="editable-cell">0</td><td contenteditable="true" class="editable-cell">0</td><td contenteditable="true" class="editable-cell">${sum.sumMU}</td><td class="bold">${sum.sumMU}</td><td>${sum.meta.cookCount}</td></tr></tbody>
+        <tbody><tr><td contenteditable="true" class="editable-cell">${num(sum.meta.scP)}</td><td contenteditable="true" class="editable-cell">${num(sum.meta.stP)}</td><td contenteditable="true" class="editable-cell">${Math.max(0, sum.sumMP - num(sum.meta.scP) - num(sum.meta.stP))}</td><td class="bold">${sum.sumMP}</td><td contenteditable="true" class="editable-cell">${num(sum.meta.scU)}</td><td contenteditable="true" class="editable-cell">${num(sum.meta.stU)}</td><td contenteditable="true" class="editable-cell">${Math.max(0, sum.sumMU - num(sum.meta.scU) - num(sum.meta.stU))}</td><td class="bold">${sum.sumMU}</td><td>${sum.meta.cookCount}</td></tr></tbody>
       </table>
     </div>
 
