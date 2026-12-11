@@ -1,0 +1,33 @@
+{
+  "id": "./",
+  "name": "MDM Calculator",
+  "short_name": "MDM Calc",
+  "description": "मिड-डे मील (PM POSHAN) दैनिक उपभोग, स्टॉक मैनेजमेंट, मासिक बिल, उपयोगिता प्रमाण पत्र (UC), CBEO दूध सूचना और वार्षिक ADCF के लिए ऑफ़लाइन कैलकुलेटर ऐप।",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "lang": "hi",
+  "dir": "ltr",
+  "categories": [
+    "education",
+    "utilities",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
