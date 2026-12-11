@@ -2,7 +2,7 @@
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>MDM Calculator — एमडीएम कैलकुलेटर</title>
 <meta name="theme-color" content="#1d4ed8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -40,7 +40,7 @@ input[type=number]::-webkit-inner-spin-button,
 input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
 input[type=number]{-moz-appearance:textfield;appearance:textfield;}
 
-.app-shell{max-width:520px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:84px;}
+.app-shell{width:100%;max-width:100%;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:84px;}@media(min-width:768px){.app-shell,.bottom-nav,.modal-sheet{max-width:520px;}}
 .topbar{position:sticky;top:0;z-index:40;background:var(--grad);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 3px 12px rgba(29,78,216,0.22);}
 .topbar-left{display:flex;align-items:center;gap:10px;min-width:0;}
 .topbar-title{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -94,7 +94,7 @@ h2,h3,h4{margin:0 0 8px 0;}
 .badge-warn{background:#fffbeb;color:var(--warn);}
 .badge-err{background:#fef2f2;color:var(--err);}
 
-.bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;background:#fff;border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px 8px;z-index:50;box-shadow:0 -4px 16px rgba(15,23,42,0.06);}
+.bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:100%;background:#fff;border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px 8px;z-index:50;box-shadow:0 -4px 16px rgba(15,23,42,0.06);}
 .nav-item{border:none;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:5px 2px;border-radius:12px;color:var(--muted);font-size:11.5px;font-weight:600;font-family:inherit;}
 .nav-item.active{background:var(--grad-soft);color:var(--blue);}
 .nav-item.active svg{stroke:var(--pink);}
@@ -114,7 +114,7 @@ h2,h3,h4{margin:0 0 8px 0;}
 .switch input:checked + .slider:before{transform:translateX(22px);}
 
 .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:80;display:flex;align-items:flex-end;justify-content:center;}
-.modal-sheet{background:#fff;width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:18px 16px 24px;max-height:88vh;overflow-y:auto;animation:slideUp .2s ease;}
+.modal-sheet{background:#fff;width:100%;max-width:100%;border-radius:22px 22px 0 0;padding:18px 16px 24px;max-height:88vh;overflow-y:auto;animation:slideUp .2s ease;}
 .modal-center{align-items:center;padding:14px;}
 .modal-center .modal-sheet{border-radius:18px;max-width:460px;}
 @keyframes slideUp{from{transform:translateY(30px);opacity:.4;}to{transform:translateY(0);opacity:1;}}
@@ -753,9 +753,9 @@ function renderHome(){
       <h4 style="margin:12px 2px 8px;color:var(--muted);">सभी काम</h4>
       <div class="shortcut-grid">
         <div class="shortcut" onclick="window._go('entry','${todayISO}')"><div class="shortcut-ico" style="background:#eff6ff;color:#1d4ed8;">📝</div>दैनिक एंट्री</div>
-        <div class="shortcut" onclick="window._go('register')"><div class="shortcut-ico" style="background:#fdf2f8;color:#db2777;">📖</div>रजिस्टर</div>
-        <div class="shortcut" onclick="window._go('stock')"><div class="shortcut-ico" style="background:#f5f3ff;color:#7c3aed;">📦</div>स्टॉक व 1 अप्रैल</div>
-        <div class="shortcut" onclick="window._go('udhar')"><div class="shortcut-ico" style="background:#fff7ed;color:#ea580c;">🤝</div>उधार-बही</div>
+        <div class="shortcut" onclick="window._go('bulk')"><div class="shortcut-ico" style="background:#fdf2f8;color:#db2777;">⚡</div>बल्क एंट्री</div>
+        <div class="shortcut" onclick="window._go('register')"><div class="shortcut-ico" style="background:#f5f3ff;color:#7c3aed;">📖</div>रजिस्टर</div>
+        <div class="shortcut" onclick="window._go('stock')"><div class="shortcut-ico" style="background:#fff7ed;color:#ea580c;">📦</div>स्टॉक व 1 अप्रैल</div>
         <div class="shortcut" onclick="window._go('holidays')"><div class="shortcut-ico" style="background:#ecfdf5;color:#059669;">📅</div>अवकाश</div>
         <div class="shortcut" onclick="window._go('bill')"><div class="shortcut-ico" style="background:#eff6ff;color:#db2777;">🧾</div>बिल / UC PDF</div>
       </div>
@@ -793,7 +793,7 @@ function renderEntry(){
         <button class="icon-btn" onclick="window._go('register')">←</button>
         <div class="topbar-title">एंट्री — ${fmtDateIN(iso)} (${DAYS_SHORT[dow]})</div>
       </div>
-      ${meta.locked ? `<span class="badge" style="background:#fff;color:var(--err);">🔒 माह लॉक</span>` : ''}
+      ${meta.locked ? `<span class="badge" style="background:#fff;color:var(--err);">🔒 माह लॉक</span>` : `<button class="pill-btn" onclick="window._go('bulk')">⚡ बल्क एंट्री</button>`}
     </div>
     <div class="page">
       ${meta.locked ? `<div class="card" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;font-size:13px;">यह महीना लॉक है। बदलाव करने के लिए पहले <b>बिल</b> टैब से महीना अनलॉक करें।</div>`:''}
@@ -1004,6 +1004,224 @@ window._closeModal = function(){
   document.getElementById('modal-root').innerHTML = '';
 };
 
+
+// ---------------- BULK ENTRY (AUTO-SKIP ALL HOLIDAYS) ----------------
+function renderBulkEntry(){
+  const mStart = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-01`;
+  const mEnd = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${String(daysInMonth(activeYear, activeMonth)).padStart(2,'0')}`;
+  const todayISO = toISODate(new Date());
+  const hasP = state.school.classes !== 'u';
+  const hasU = state.school.classes !== 'p';
+
+  setTimeout(()=>{ if(window._updateBulkPreview) window._updateBulkPreview(); }, 0);
+
+  return `
+    <div class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" onclick="window._go('register')">←</button>
+        <div class="topbar-title">⚡ बल्क एंट्री (अवकाश छोड़कर)</div>
+      </div>
+      <button class="pill-btn" onclick="window._go('holidays')">📅 अवकाश</button>
+    </div>
+    <div class="page">
+      <div class="soft-card small">
+        <b>ऑटो अवकाश फ़िल्टर सक्रिय:</b> रविवार, राजपत्रित अवकाश, शीतकालीन अवकाश, ग्रीष्मकालीन अवकाश, मध्यावधि अवकाश व अन्य दर्ज छुट्टियाँ अपने-आप छूट जाएँगी।
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:8px;">
+          <div class="bold" style="color:var(--blue-dark);">📅 दिनांक अवधि चुनें</div>
+          <div class="row" style="gap:6px;">
+            <button type="button" class="btn btn-soft btn-sm" onclick="window._setBulkRange('${mStart}','${mEnd}')">पूरा माह</button>
+            <button type="button" class="btn btn-pink-soft btn-sm" onclick="window._setBulkRange('${mStart}','${todayISO < mStart ? mStart : (todayISO > mEnd ? mEnd : todayISO)}')">आज तक</button>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="field" style="margin-bottom:0;"><label>से (Start Date)</label><input type="date" id="b_start" class="input" value="${mStart}" onchange="window._updateBulkPreview()"></div>
+          <div class="field" style="margin-bottom:0;"><label>तक (End Date)</label><input type="date" id="b_end" class="input" value="${mEnd}" onchange="window._updateBulkPreview()"></div>
+        </div>
+      </div>
+
+      <div class="${(hasP&&hasU)?'grid2':''}" style="margin-bottom:10px;">
+        ${hasP ? `
+        <div class="card" style="margin-bottom:0;border-top:4px solid var(--blue);">
+          <div class="bold" style="color:var(--blue);margin-bottom:8px;">1-5 प्राथमिक</div>
+          <div class="field"><label>🍽️ भोजन छात्र</label><input type="number" id="b_mP" class="input" value="${state.school.enrollP||0}" oninput="window._updateBulkPreview()"></div>
+          <div class="field" style="margin-bottom:0;"><label>🥛 दूध छात्र</label><input type="number" id="b_lkP" class="input" value="${state.school.enrollP||0}" oninput="window._updateBulkPreview()"></div>
+        </div>`:''}
+        ${hasU ? `
+        <div class="card" style="margin-bottom:0;border-top:4px solid var(--pink);">
+          <div class="bold" style="color:var(--pink);margin-bottom:8px;">6-8 उच्च प्राथमिक</div>
+          <div class="field"><label>🍽️ भोजन छात्र</label><input type="number" id="b_mU" class="input" value="${state.school.enrollU||0}" oninput="window._updateBulkPreview()"></div>
+          <div class="field" style="margin-bottom:0;"><label>🥛 दूध छात्र</label><input type="number" id="b_lkU" class="input" value="${state.school.enrollU||0}" oninput="window._updateBulkPreview()"></div>
+        </div>`:''}
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label>🌾 अनाज चयन</label>
+          <select id="b_grainMode" class="input" onchange="window._updateBulkPreview()">
+            <option value="auto" selected>साप्ताहिक मीन्यू अनुसार (ऑटो: सोम–शनि)</option>
+            <option value="गेहूं">सभी कार्य-दिवस में गेहूं</option>
+            <option value="चावल">सभी कार्य-दिवस में चावल</option>
+          </select>
+        </div>
+        <div class="row-between" style="padding:6px 0;">
+          <div class="small bold">पहले से दर्ज दिनों को सुरक्षित रखें (न बदलें)</div>
+          <label class="switch"><input type="checkbox" id="b_skipExisting" checked onchange="window._updateBulkPreview()"><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">🍲 भोजन चखना सत्यापन (वैकल्पिक — सभी दिनों में लगेगा)</div>
+        <div class="field"><label>चखने वाले का नाम</label><input class="input" id="b_tname" placeholder="शिक्षक / प्रभारी का नाम (वैकल्पिक)"></div>
+        <div class="grid2">
+          <div class="field" style="margin-bottom:0;"><label>भूमिका</label>
+            <select class="input" id="b_trole">
+              ${['शिक्षक / प्रभारी','संस्था प्रधान','SMC सदस्य','अभिभावक'].map(r=>`<option>${r}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0;"><label>गुणवत्ता</label>
+            <select class="input" id="b_tqual">
+              ${['उत्तम','अच्छा','संतोषजनक'].map(q=>`<option>${q}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="bulk_preview" style="border-left:4px solid var(--blue);">
+        <div class="muted small">अवधि की गणना की जा रही है...</div>
+      </div>
+
+      <button class="btn btn-primary" onclick="window._saveBulkEntry()">✓ बल्क एंट्री सेव करें</button>
+    </div>`;
+}
+
+window._setBulkRange = function(s, e){
+  const sEl = document.getElementById('b_start');
+  const eEl = document.getElementById('b_end');
+  if(sEl) sEl.value = s;
+  if(eEl) eEl.value = e;
+  window._updateBulkPreview();
+};
+
+function scanBulkDates(startISO, endISO, skipExisting){
+  const res = {
+    totalDays: 0,
+    toFill: [],
+    sundays: 0,
+    holidays: [],
+    existingSkipped: 0,
+    lockedSkipped: 0
+  };
+  if(!startISO || !endISO || endISO < startISO) return res;
+  let cur = new Date(startISO + 'T00:00:00');
+  const end = new Date(endISO + 'T00:00:00');
+  let guard = 0;
+  while(cur <= end && guard < 400){
+    guard++;
+    res.totalDays++;
+    const iso = toISODate(cur);
+    const y = cur.getFullYear(), m = cur.getMonth(), dow = cur.getDay();
+    const meta = getMonthMeta(y, m);
+    const hol = getHolidayForDate(iso);
+    if(dow === 0){
+      res.sundays++;
+    } else if(hol){
+      res.holidays.push({iso, reason: hol.reason});
+    } else if(meta.locked){
+      res.lockedSkipped++;
+    } else if(skipExisting && state.entries[iso]){
+      res.existingSkipped++;
+    } else {
+      res.toFill.push({iso, y, m, dow});
+    }
+    cur.setDate(cur.getDate() + 1);
+  }
+  return res;
+}
+
+window._updateBulkPreview = function(){
+  const box = document.getElementById('bulk_preview');
+  if(!box) return;
+  const s = document.getElementById('b_start').value;
+  const e = document.getElementById('b_end').value;
+  const skipEx = document.getElementById('b_skipExisting').checked;
+  if(!s || !e || e < s){
+    box.innerHTML = `<div class="badge badge-err">कृपया सही 'से' और 'तक' दिनांक चुनें</div>`;
+    return;
+  }
+  const info = scanBulkDates(s, e, skipEx);
+  const uniqReasons = [...new Set(info.holidays.map(h=>h.reason))];
+  box.innerHTML = `
+    <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">📊 बल्क एंट्री सारांश (${fmtDateIN(s)} से ${fmtDateIN(e)})</div>
+    <div class="grid3" style="margin-bottom:8px;">
+      <div style="background:#eff6ff;border-radius:10px;padding:8px 4px;text-align:center;">
+        <div class="small muted">भरे जाएँगे</div>
+        <div class="bold" style="font-size:18px;color:var(--ok);">${info.toFill.length} दिन</div>
+      </div>
+      <div style="background:#fdf2f8;border-radius:10px;padding:8px 4px;text-align:center;">
+        <div class="small muted">रविवार</div>
+        <div class="bold" style="font-size:18px;color:var(--pink);">${info.sundays}</div>
+      </div>
+      <div style="background:#fffbeb;border-radius:10px;padding:8px 4px;text-align:center;">
+        <div class="small muted">अन्य अवकाश</div>
+        <div class="bold" style="font-size:18px;color:var(--warn);">${info.holidays.length}</div>
+      </div>
+    </div>
+    ${info.existingSkipped ? `<div class="small muted">• पहले से दर्ज (सुरक्षित रखे गए): <b>${info.existingSkipped} दिन</b></div>`:''}
+    ${info.lockedSkipped ? `<div class="small" style="color:var(--err);">• लॉक माह के कारण छोड़े गए: <b>${info.lockedSkipped} दिन</b></div>`:''}
+    ${uniqReasons.length ? `<div class="small muted" style="margin-top:4px;"><b>छोड़े गए अवकाश:</b> ${uniqReasons.map(esc).join(', ')}</div>`:''}
+  `;
+};
+
+window._saveBulkEntry = function(){
+  const s = document.getElementById('b_start').value;
+  const e = document.getElementById('b_end').value;
+  const skipEx = document.getElementById('b_skipExisting').checked;
+  if(!s || !e || e < s){ showToast('कृपया सही दिनांक अवधि चुनें'); return; }
+  const info = scanBulkDates(s, e, skipEx);
+  if(!info.toFill.length){
+    showToast('इस अवधि में भरने के लिए कोई खाली कार्य-दिवस नहीं है');
+    return;
+  }
+  const mealP = document.getElementById('b_mP') ? Math.max(0, parseInt(document.getElementById('b_mP').value)||0) : 0;
+  const mealU = document.getElementById('b_mU') ? Math.max(0, parseInt(document.getElementById('b_mU').value)||0) : 0;
+  const milkP = document.getElementById('b_lkP') ? Math.max(0, parseInt(document.getElementById('b_lkP').value)||0) : 0;
+  const milkU = document.getElementById('b_lkU') ? Math.max(0, parseInt(document.getElementById('b_lkU').value)||0) : 0;
+  const grainMode = document.getElementById('b_grainMode').value;
+  const tasterName = (document.getElementById('b_tname').value||'').trim();
+  const tasterRole = document.getElementById('b_trole').value;
+  const tasteQuality = document.getElementById('b_tqual').value;
+
+  if(!confirm(`कुल ${info.toFill.length} कार्य-दिवसों में बल्क एंट्री सेव करें? (${info.sundays} रविवार व ${info.holidays.length} अवकाश स्वतः छूट जाएँगे)`)) return;
+
+  for(const item of info.toFill){
+    const {iso, y, m, dow} = item;
+    const rates = getMonthRates(y, m);
+    const grain = grainMode === 'auto' ? (state.weeklyGrain[dow] || 'गेहूं') : grainMode;
+    if(state.entries[iso] && state.entries[iso].ded){
+      applyStockDelta(state.entries[iso].ded, +1);
+    }
+    const entryObj = {cooked:true, grain, mealP, mealU, milkP, milkU, tasterName, tasterRole, tasteQuality};
+    const c = calcEntryMaterials(entryObj, rates);
+    const ded = {
+      wheatP: grain==='गेहूं' ? c.grainP_kg : 0,
+      wheatU: grain==='गेहूं' ? c.grainU_kg : 0,
+      riceP:  grain==='चावल' ? c.grainP_kg : 0,
+      riceU:  grain==='चावल' ? c.grainU_kg : 0,
+      milkP:  c.mpP_g / 1000,
+      milkU:  c.mpU_g / 1000
+    };
+    applyStockDelta(ded, -1);
+    entryObj.ded = ded;
+    state.entries[iso] = entryObj;
+  }
+  saveState();
+  showToast(`${info.toFill.length} कार्य-दिवसों की बल्क एंट्री सेव हो गई ✓`);
+  window._go('register');
+};
+
 function renderRegister(){
   const sum = calcMonthSummary(activeYear, activeMonth);
   let rows = '';
@@ -1043,7 +1261,10 @@ function renderRegister(){
   return `
     <div class="topbar">
       <div class="topbar-title">दैनिक उपभोग रजिस्टर</div>
-      <button class="pill-btn" onclick="window._go('holidays')">📅 अवकाश</button>
+      <div class="row" style="gap:6px;">
+        <button class="pill-btn" onclick="window._go('bulk')">⚡ बल्क</button>
+        <button class="pill-btn" onclick="window._go('holidays')">📅 अवकाश</button>
+      </div>
     </div>
     <div class="page">
       <div class="card row-between" style="padding:10px 14px;">
@@ -2212,6 +2433,7 @@ function render(){
     else if(route === 'setup') root.innerHTML = renderSetup();
     else if(route === 'home') root.innerHTML = renderHome();
     else if(route === 'entry') root.innerHTML = renderEntry();
+    else if(route === 'bulk') root.innerHTML = renderBulkEntry();
     else if(route === 'register') root.innerHTML = renderRegister();
     else if(route === 'stock') root.innerHTML = renderStock();
     else if(route === 'stockManage') root.innerHTML = renderStockManage();
