@@ -186,8 +186,8 @@ const DEFAULT_RATES = {
   dalU: 30,
   vegP: 50,
   vegU: 75,
-  oilP: 4.5,
-  oilU: 6.75,
+  oilP: 5,
+  oilU: 7.5,
   milkPowP: 15,
   milkPowU: 20,
   milkLiqP: 150,
@@ -321,6 +321,8 @@ function loadState(){
       monthlyMeta: parsed.monthlyMeta || {},
       adcf: parsed.adcf || {}
     };
+    if(merged.rates.oilP === 4.5) merged.rates.oilP = 5;
+    if(merged.rates.oilU === 6.75) merged.rates.oilU = 7.5;
     return merged;
   }catch(e){
     return defaultState();
@@ -480,7 +482,7 @@ function calcMonthSummary(y, m){
   let workDays = 0, mealDays = 0, emptyWorkDays = 0;
   let sumMP = 0, sumMU = 0, sumLkP = 0, sumLkU = 0;
   let wheatP = 0, wheatU = 0, riceP = 0, riceU = 0;
-  let dal_g = 0, veg_g = 0, oil_g = 0, mpP_g = 0, mpU_g = 0, sugP_g = 0, sugU_g = 0, milkL = 0;
+  let dalP_g = 0, dalU_g = 0, vegP_g = 0, vegU_g = 0, oilP_g = 0, oilU_g = 0, mpP_g = 0, mpU_g = 0, sugP_g = 0, sugU_g = 0, milkP_L = 0, milkU_L = 0;
   let costP = 0, costU = 0, krishnaDays = 0, krishnaMP = 0, krishnaMU = 0;
 
   for(let d=1; d<=dim; d++){
@@ -499,10 +501,12 @@ function calcMonthSummary(y, m){
       sumLkP += c.lkP; sumLkU += c.lkU;
       if(e.grain === 'चावल'){ riceP += c.grainP_kg; riceU += c.grainU_kg; }
       else { wheatP += c.grainP_kg; wheatU += c.grainU_kg; }
-      dal_g += c.dalTot_g; veg_g += c.vegTot_g; oil_g += c.oilTot_g;
+      dalP_g += c.dalP_g; dalU_g += c.dalU_g;
+      vegP_g += c.vegP_g; vegU_g += c.vegU_g;
+      oilP_g += c.oilP_g; oilU_g += c.oilU_g;
       mpP_g += c.mpP_g; mpU_g += c.mpU_g;
       sugP_g += c.sugP_g; sugU_g += c.sugU_g;
-      milkL += c.milkTot_L;
+      milkP_L += c.milkP_L; milkU_L += c.milkU_L;
       costP += c.costP; costU += c.costU;
       if(e.mealType && e.mealType !== 'regular'){ krishnaDays++; krishnaMP += c.mP; krishnaMU += c.mU; }
     } else if(!isSun && !hol){
@@ -519,10 +523,13 @@ function calcMonthSummary(y, m){
     dim, rates, meta, workDays, mealDays, emptyWorkDays,
     sumMP, sumMU, sumLkP, sumLkU,
     wheatP, wheatU, riceP, riceU,
-    dal_kg: dal_g/1000, veg_kg: veg_g/1000, oil_kg: oil_g/1000,
+    dalP_kg: dalP_g/1000, dalU_kg: dalU_g/1000, dal_kg: (dalP_g+dalU_g)/1000,
+    vegP_kg: vegP_g/1000, vegU_kg: vegU_g/1000, veg_kg: (vegP_g+vegU_g)/1000,
+    oilP_kg: oilP_g/1000, oilU_kg: oilU_g/1000, oil_kg: (oilP_g+oilU_g)/1000,
     mpP_kg: mpP_g/1000, mpU_kg: mpU_g/1000, mpTot_kg: (mpP_g+mpU_g)/1000,
     sugP_kg: sugP_g/1000, sugU_kg: sugU_g/1000, sugTot_kg: (sugP_g+sugU_g)/1000,
-    milkL, costP, costU, cookHonTotal, milkHonAmt, fuelExp, grandTotal, krishnaDays, krishnaMP, krishnaMU
+    milkP_L, milkU_L, milkL: milkP_L+milkU_L,
+    costP, costU, cookHonTotal, milkHonAmt, fuelExp, grandTotal, krishnaDays, krishnaMP, krishnaMU
   };
 }
 
@@ -1881,7 +1888,8 @@ function renderBill(){
           <button class="btn btn-soft" onclick="window._go('adcfEntry')">📝 ADCF Entry</button>
           <button class="btn btn-outline" onclick="window._openPrint('adcf')">📊 ADCF PDF (${esc(fy)})</button>
         </div>
-        <button class="btn btn-soft" onclick="window._openPrint('tasting')">🍲 भोजन चखना सत्यापन रजिस्टर (A4)</button>
+        <button class="btn btn-blue" style="margin-bottom:8px;" onclick="window._openPrint('kitchen')">🍲 मासिक रसोई खर्च एवं सामग्री फ़ॉर्मेट (1 पेज A4)</button>
+        <button class="btn btn-soft" onclick="window._openPrint('tasting')">📋 भोजन चखना सत्यापन रजिस्टर (A4)</button>
       </div>
     </div>
     ${bottomNavHtml()}`;
@@ -2839,6 +2847,107 @@ function buildADCFPrintHTML(){
   </div>`;
 }
 
+function buildKitchenMonthlyPrintHTML(){
+  const sum = calcMonthSummary(activeYear, activeMonth);
+  const s = state.school;
+  const mName = `${MONTHS_HI[activeMonth]} ${activeYear}`;
+  const endDate = `${String(sum.dim).padStart(2,'0')}/${String(activeMonth+1).padStart(2,'0')}/${activeYear}`;
+  const ccTot = sum.costP + sum.costU;
+
+  return `
+  <div class="a4-page" style="font-size:11.5px;line-height:1.4;padding:10mm 9mm;">
+    <div class="a4-sec">
+      <div class="a4-title" style="font-size:16px;">मासिक रसोई खर्च एवं सामग्री उपभोग विवरण (बिल हेतु)</div>
+      <div class="a4-sub">प्रधानमंत्री पोषण शक्ति निर्माण (PM POSHAN / MDM) — माह: ${mName}</div>
+      <table class="a4-table roomy" style="margin-top:6px;">
+        <tr>
+          <td class="a4-left bold" style="width:20%;">विद्यालय का नाम</td>
+          <td class="a4-left" colspan="3">${esc(s.name)}</td>
+          <td class="bold" style="width:14%;">MDM कोड</td>
+          <td style="width:14%;">${esc(s.mdmCode)}</td>
+        </tr>
+        <tr>
+          <td class="a4-left bold">ग्राम पंचायत</td>
+          <td class="a4-left">${esc(s.panchayat)}</td>
+          <td class="bold">ब्लॉक</td>
+          <td>${esc(s.block)}</td>
+          <td class="bold">दिनांक</td>
+          <td>${endDate}</td>
+        </tr>
+        <tr>
+          <td class="a4-left bold">कुल भोजन दिवस</td>
+          <td class="bold">${sum.mealDays} दिवस</td>
+          <td class="bold">भोजन छात्र (1-5 / 6-8)</td>
+          <td class="bold">${sum.sumMP} / ${sum.sumMU} (योग: ${sum.sumMP+sum.sumMU})</td>
+          <td class="bold">दूध छात्र</td>
+          <td class="bold">${sum.sumLkP+sum.sumLkU}</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:5px;font-size:12.5px;color:#1e3a8a;">1. माह ${mName} में रसोई सामग्री का कुल उपभोग</div>
+      <table class="a4-table roomy">
+        <thead>
+          <tr>
+            <th style="width:8%;">क्र.सं.</th>
+            <th class="a4-left">सामग्री का नाम</th>
+            <th style="width:18%;">प्राथमिक (1 से 5)</th>
+            <th style="width:18%;">उच्च प्राथमिक (6 से 8)</th>
+            <th style="width:18%;">कुल योग</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td class="a4-left bold">🌾 गेहूं (kg)</td><td>${f3(sum.wheatP)} kg</td><td>${f3(sum.wheatU)} kg</td><td class="bold">${f3(sum.wheatP+sum.wheatU)} kg</td></tr>
+          <tr><td>2</td><td class="a4-left bold">🍚 चावल (kg)</td><td>${f3(sum.riceP)} kg</td><td>${f3(sum.riceU)} kg</td><td class="bold">${f3(sum.riceP+sum.riceU)} kg</td></tr>
+          <tr><td>3</td><td class="a4-left bold">🫘 दाल (kg)</td><td>${f3(sum.dalP_kg)} kg</td><td>${f3(sum.dalU_kg)} kg</td><td class="bold">${f3(sum.dal_kg)} kg</td></tr>
+          <tr><td>4</td><td class="a4-left bold">🥬 हरी सब्ज़ी (kg)</td><td>${f3(sum.vegP_kg)} kg</td><td>${f3(sum.vegU_kg)} kg</td><td class="bold">${f3(sum.veg_kg)} kg</td></tr>
+          <tr><td>5</td><td class="a4-left bold">🛢️ खाद्य तेल (kg)</td><td>${f3(sum.oilP_kg)} kg</td><td>${f3(sum.oilU_kg)} kg</td><td class="bold">${f3(sum.oil_kg)} kg</td></tr>
+          <tr><td>6</td><td class="a4-left bold">🥛 दूध पाउडर (kg)</td><td>${f3(sum.mpP_kg)} kg</td><td>${f3(sum.mpU_kg)} kg</td><td class="bold">${f3(sum.mpTot_kg)} kg</td></tr>
+          <tr><td>7</td><td class="a4-left bold">🍬 चीनी (kg)</td><td>${f3(sum.sugP_kg)} kg</td><td>${f3(sum.sugU_kg)} kg</td><td class="bold">${f3(sum.sugTot_kg)} kg</td></tr>
+          <tr><td>8</td><td class="a4-left bold">🍼 तैयार दूध (L)</td><td>${f3(sum.milkP_L)} L</td><td>${f3(sum.milkU_L)} L</td><td class="bold">${f3(sum.milkL)} L</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:5px;font-size:12.5px;color:#1e3a8a;">2. मासिक कुकिंग खर्च एवं बिल विवरण (₹ में)</div>
+      <table class="a4-table roomy">
+        <thead>
+          <tr>
+            <th style="width:8%;">क्र.सं.</th>
+            <th class="a4-left">मद / व्यय का विवरण</th>
+            <th style="width:20%;">मात्रा / छात्र / दर</th>
+            <th style="width:20%;">राशि (₹)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td class="a4-left">कुकिंग कन्वर्जन कॉस्ट — प्राथमिक (1 से 5)</td><td>${sum.sumMP} × ₹${f2(sum.rates.cookCostP)}</td><td class="bold">₹${f2(sum.costP)}</td></tr>
+          <tr><td>2</td><td class="a4-left">कुकिंग कन्वर्जन कॉस्ट — उच्च प्राथमिक (6 से 8)</td><td>${sum.sumMU} × ₹${f2(sum.rates.cookCostU)}</td><td class="bold">₹${f2(sum.costU)}</td></tr>
+          <tr style="background:#f8fafc;"><td></td><td class="a4-left bold">कुल कुकिंग कन्वर्जन कॉस्ट (CC योग)</td><td></td><td class="bold">₹${f2(ccTot)}</td></tr>
+          <tr><td>3</td><td class="a4-left">कुक-कम-हेल्पर मानदेय</td><td>${sum.meta.cookCount} × ₹${sum.meta.cookRate}</td><td class="bold">₹${f2(sum.cookHonTotal)}</td></tr>
+          <tr><td>4</td><td class="a4-left">दूध गर्म करने का मानदेय</td><td>मासिक</td><td class="bold">₹${f2(sum.milkHonAmt)}</td></tr>
+          <tr><td>5</td><td class="a4-left">ईंधन / गैस / अन्य व्यय</td><td contenteditable="true" class="editable-cell">बिल संलग्न</td><td class="bold">₹${f2(sum.fuelExp)}</td></tr>
+          <tr style="background:#eff6ff;font-size:13px;">
+            <td colspan="3" class="a4-right bold">महायोग (कुल मासिक बिल राशि) :</td>
+            <td class="bold">₹${f2(sum.grandTotal)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="margin-top:6px;font-size:12px;"><b>शब्दों में :</b> ${numberToHindiWords(sum.grandTotal)}</div>
+    </div>
+
+    <div class="a4-sec" style="font-size:10.8px;line-height:1.5;border:1px dashed #64748b;padding:7px 9px;border-radius:6px;">
+      <b>प्रमाण-पत्र :</b> प्रमाणित किया जाता है कि उपरोक्त रसोई सामग्री (दाल, सब्ज़ी, तेल, मसाले, चीनी व ईंधन) का क्रय एवं उपभोग माह <b>${mName}</b> में विद्यालय के <b>${sum.mealDays}</b> कार्य-दिवसों में छात्रों के मिड-डे मील (PM POSHAN) हेतु नियमानुसार किया गया है।
+    </div>
+
+    <div class="a4-sign">
+      <div><b>हस्ताक्षर पोषाहार प्रभारी</b><br><span style="font-size:10px;">मोबाइल: ${esc(s.mobile)}</span></div>
+      <div style="text-align:right;"><b>हस्ताक्षर संस्था प्रधान एवं विद्यालय सील</b></div>
+    </div>
+  </div>`;
+}
+
 function buildTastingPrintHTML(){
   const dim = daysInMonth(activeYear, activeMonth);
   const mName = `${MONTHS_HI[activeMonth]} ${activeYear}`;
@@ -2875,6 +2984,7 @@ window._openPrint = function(kind){
   if(kind === 'uc'){ html = buildUCPrintHTML(); title = 'मासिक UC प्रपत्र (2 पेज A4)'; }
   else if(kind === 'cbeo'){ html = buildCBEOPrintHTML(); title = 'CBEO दूध सूचना (1 पेज A4)'; }
   else if(kind === 'adcf'){ html = buildADCFPrintHTML(); title = 'वार्षिक ADCF फॉर्मेट (2 पेज A4)'; }
+  else if(kind === 'kitchen'){ html = buildKitchenMonthlyPrintHTML(); title = 'मासिक रसोई खर्च फ़ॉर्मेट (1 पेज A4)'; }
   else { html = buildTastingPrintHTML(); title = 'भोजन चखना रजिस्टर (A4)'; }
 
   document.getElementById('print-root').innerHTML = `
