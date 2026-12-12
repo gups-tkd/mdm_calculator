@@ -1888,7 +1888,10 @@ function renderBill(){
           <button class="btn btn-soft" onclick="window._go('adcfEntry')">📝 ADCF Entry</button>
           <button class="btn btn-outline" onclick="window._openPrint('adcf')">📊 ADCF PDF (${esc(fy)})</button>
         </div>
-        <button class="btn btn-blue" style="margin-bottom:8px;" onclick="window._openPrint('kitchen')">🍲 मासिक रसोई खर्च एवं सामग्री फ़ॉर्मेट (1 पेज A4)</button>
+        <div class="grid2" style="margin-bottom:8px;">
+          <button class="btn btn-blue" onclick="window._go('kitchenEntry')">📝 रसोई खर्च एंट्री</button>
+          <button class="btn btn-outline" onclick="window._openPrint('kitchen')">🍲 रसोई बिल PDF</button>
+        </div>
         <button class="btn btn-soft" onclick="window._openPrint('tasting')">📋 भोजन चखना सत्यापन रजिस्टर (A4)</button>
       </div>
     </div>
@@ -2847,50 +2850,218 @@ function buildADCFPrintHTML(){
   </div>`;
 }
 
+function getKitchenEntryData(y, m, sum){
+  const meta = getMonthMeta(y, m);
+  if(!meta.kitchenForm){
+    meta.kitchenForm = {
+      mirch:  {qty:'', rate:'', amt:0},
+      haldi:  {qty:'', rate:'', amt:0},
+      dhania: {qty:'', rate:'', amt:0},
+      jeera:  {qty:'', rate:'', amt:0},
+      namak:  {qty:'', rate:'', amt:0},
+      oil:    {qty: f3(sum.oil_kg), rate:'', amt:0, autoQty:true},
+      dal:    {qty: f3(sum.dal_kg), rate:'', amt:0, autoQty:true},
+      fruit:  {amt:0},
+      veg:    {amt:0},
+      fuel:   {amt: num(meta.fuelExp) || 0}
+    };
+  }
+  const kf = meta.kitchenForm;
+  // Always keep auto-synced oil & dal quantities updated from student attendance unless manually edited
+  if(kf.oil && kf.oil.autoQty !== false) kf.oil.qty = f3(sum.oil_kg);
+  if(kf.dal && kf.dal.autoQty !== false) kf.dal.qty = f3(sum.dal_kg);
+  return kf;
+}
+
+function renderKitchenEntry(){
+  const sum = calcMonthSummary(activeYear, activeMonth);
+  const mk = monthKey(activeYear, activeMonth);
+  const mName = `${MONTHS_HI[activeMonth]} ${activeYear}`;
+  const ccTot = sum.costP + sum.costU;
+  const kf = getKitchenEntryData(activeYear, activeMonth, sum);
+  const avgVeg = sum.mealDays > 0 ? (sum.veg_kg / sum.mealDays).toFixed(3) : '0.000';
+
+  const calcTot =
+    num(kf.mirch?.amt) + num(kf.haldi?.amt) + num(kf.dhania?.amt) + num(kf.jeera?.amt) + num(kf.namak?.amt) +
+    num(kf.oil?.amt) + num(kf.dal?.amt) + num(kf.fruit?.amt) + num(kf.veg?.amt) + num(kf.fuel?.amt);
+  const diff = ccTot - calcTot;
+
+  const qtyItems = [
+    ['mirch',  '1. मिर्ची पाउडर', false, ''],
+    ['haldi',  '2. हल्दी पाउडर', false, ''],
+    ['dhania', '3. धनिया पाउडर', false, ''],
+    ['jeera',  '4. जीरा',        false, ''],
+    ['namak',  '5. नमक',         false, ''],
+    ['oil',    '6. तेल (स्वतः छात्र संख्या अनुसार)', true, f3(sum.oil_kg)],
+    ['dal',    '7. दाल (स्वतः छात्र संख्या अनुसार)', true, f3(sum.dal_kg)]
+  ];
+
+  return `
+    <div class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" onclick="window._go('bill')">←</button>
+        <div class="topbar-title">रसोई खर्च एंट्री — ${mName}</div>
+      </div>
+      <button class="pill-btn" onclick="window._saveKitchenEntry('${mk}', true)">🖨️ बिल PDF</button>
+    </div>
+    <div class="page">
+      <div class="hero-card" style="padding:12px 14px;">
+        <div class="row-between" style="margin-bottom:6px;">
+          <div>
+            <div style="font-size:12px;opacity:0.9;">माह ${mName} कुल CC बजट</div>
+            <div style="font-size:20px;font-weight:800;">₹${f2(ccTot)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:12px;opacity:0.9;">दर्ज रसोई खर्च योग</div>
+            <div id="kf_live_tot" style="font-size:20px;font-weight:800;">₹${f2(calcTot)}</div>
+          </div>
+        </div>
+        <div id="kf_live_diff" style="font-size:12.5px;background:rgba(255,255,255,0.18);padding:5px 10px;border-radius:8px;text-align:center;">
+          ${Math.abs(diff) < 0.01 ? '✅ CC बजट और रसोई खर्च एकदम बराबर हैं' : `अंतर (CC − रसोई खर्च): ₹${f2(diff)}`}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:4px;">🌶️ मसाला, तेल एवं दाल (मात्रा × दर = राशि)</div>
+        <div class="small muted" style="margin-bottom:10px;">मात्रा (kg) और वर्तमान दर (₹/kg) भरें — राशि अपने-आप निकल जाएगी (राशि सीधे भी बदल सकते हैं)।</div>
+        ${qtyItems.map(([id, lbl, isAuto, autoVal])=>{
+          const it = kf[id] || {qty:'', rate:'', amt:0};
+          return `
+          <div style="border-bottom:1px solid var(--border);padding:9px 0;">
+            <div class="row-between" style="margin-bottom:5px;">
+              <div class="bold small" style="color:${isAuto?'var(--pink-dark)':'var(--blue-dark)'};">${lbl}</div>
+              ${isAuto ? `<span class="badge badge-blue">स्वतः: ${autoVal} kg</span>` : ''}
+            </div>
+            <div class="grid3">
+              <div class="field" style="margin-bottom:0;">
+                <label>मात्रा (kg)</label>
+                <input type="number" step="0.001" id="kf_${id}_qty" class="input" style="padding:8px;" value="${esc(it.qty)}" placeholder="0.000" oninput="window._liveKitchenForm('${id}','qty',${ccTot})">
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label>दर (₹/kg)</label>
+                <input type="number" step="0.01" id="kf_${id}_rate" class="input" style="padding:8px;" value="${esc(it.rate)}" placeholder="दर" oninput="window._liveKitchenForm('${id}','rate',${ccTot})">
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label>राशि (₹)</label>
+                <input type="number" step="0.01" id="kf_${id}_amt" class="input" style="padding:8px;font-weight:700;" value="${num(it.amt)||''}" placeholder="0" oninput="window._liveKitchenForm('${id}','amt',${ccTot})">
+              </div>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+
+      <div class="card" style="border-top:4px solid var(--pink);">
+        <div class="bold" style="color:var(--pink-dark);margin-bottom:4px;">🧾 बिल संलग्न मद (केवल राशि ₹ दर्ज करें)</div>
+        <div class="small muted" style="margin-bottom:10px;">इन मदों में "बिल संलग्न" स्वतः प्रिंट होगा, केवल कुल मासिक राशि भरें।</div>
+
+        <div class="field">
+          <label>8. फल <span class="badge badge-ok" style="margin-left:4px;">बिल संलग्न</span></label>
+          <input type="number" step="0.01" id="kf_fruit_amt" class="input" value="${num(kf.fruit?.amt)||''}" placeholder="फल की कुल राशि (₹)" oninput="window._liveKitchenForm('fruit','amt',${ccTot})">
+        </div>
+
+        <div class="field">
+          <label>9. हरी सब्जियाँ <span class="badge badge-blue" style="margin-left:4px;">स्वतः: ${f3(sum.veg_kg)} kg (${avgVeg} kg/दिन) • बिल संलग्न</span></label>
+          <input type="number" step="0.01" id="kf_veg_amt" class="input" value="${num(kf.veg?.amt)||''}" placeholder="हरी सब्जियों की कुल राशि (₹)" oninput="window._liveKitchenForm('veg','amt',${ccTot})">
+        </div>
+
+        <div class="field" style="margin-bottom:0;">
+          <label>10. ईंधन व्यय <span class="badge badge-ok" style="margin-left:4px;">बिल संलग्न</span></label>
+          <input type="number" step="0.01" id="kf_fuel_amt" class="input" value="${num(kf.fuel?.amt)||''}" placeholder="ईंधन की कुल राशि (₹)" oninput="window._liveKitchenForm('fuel','amt',${ccTot})">
+        </div>
+      </div>
+
+      <button class="btn btn-primary" style="margin-bottom:8px;" onclick="window._saveKitchenEntry('${mk}', false)">✓ रसोई खर्च सेव करें</button>
+      <button class="btn btn-pink" onclick="window._saveKitchenEntry('${mk}', true)">✓ सेव करें व फाइनल बिल PDF देखें</button>
+    </div>`;
+}
+
+window._liveKitchenForm = function(id, field, ccTot){
+  if(['mirch','haldi','dhania','jeera','namak','oil','dal'].includes(id)){
+    const qEl = document.getElementById(`kf_${id}_qty`);
+    const rEl = document.getElementById(`kf_${id}_rate`);
+    const aEl = document.getElementById(`kf_${id}_amt`);
+    if((field === 'qty' || field === 'rate') && qEl && rEl && aEl){
+      const q = parseFloat(qEl.value);
+      const r = parseFloat(rEl.value);
+      if(!isNaN(q) && q > 0 && !isNaN(r) && r >= 0){
+        aEl.value = Math.round(q * r);
+      }
+    }
+  }
+  const ids = ['mirch','haldi','dhania','jeera','namak','oil','dal','fruit','veg','fuel'];
+  let tot = 0;
+  ids.forEach(k => {
+    const el = document.getElementById(`kf_${k}_amt`);
+    if(el) tot += num(el.value);
+  });
+  const totEl = document.getElementById('kf_live_tot');
+  const diffEl = document.getElementById('kf_live_diff');
+  if(totEl) totEl.textContent = '₹' + f2(tot);
+  if(diffEl){
+    const diff = num(ccTot) - tot;
+    diffEl.textContent = Math.abs(diff) < 0.01 ? '✅ CC बजट और रसोई खर्च एकदम बराबर हैं' : `अंतर (CC − रसोई खर्च): ₹${f2(diff)}`;
+  }
+};
+
+window._saveKitchenEntry = function(mk, openPdf){
+  const sum = calcMonthSummary(activeYear, activeMonth);
+  const meta = getMonthMeta(activeYear, activeMonth);
+  const g = id => (document.getElementById(id)?.value || '').trim();
+  const gn = id => num(document.getElementById(id)?.value);
+  const oilQty = g('kf_oil_qty');
+  const dalQty = g('kf_dal_qty');
+  meta.kitchenForm = {
+    mirch:  {qty: g('kf_mirch_qty'),  rate: g('kf_mirch_rate'),  amt: gn('kf_mirch_amt')},
+    haldi:  {qty: g('kf_haldi_qty'),  rate: g('kf_haldi_rate'),  amt: gn('kf_haldi_amt')},
+    dhania: {qty: g('kf_dhania_qty'), rate: g('kf_dhania_rate'), amt: gn('kf_dhania_amt')},
+    jeera:  {qty: g('kf_jeera_qty'),  rate: g('kf_jeera_rate'),  amt: gn('kf_jeera_amt')},
+    namak:  {qty: g('kf_namak_qty'),  rate: g('kf_namak_rate'),  amt: gn('kf_namak_amt')},
+    oil:    {qty: oilQty, rate: g('kf_oil_rate'), amt: gn('kf_oil_amt'), autoQty: oilQty === f3(sum.oil_kg)},
+    dal:    {qty: dalQty, rate: g('kf_dal_rate'), amt: gn('kf_dal_amt'), autoQty: dalQty === f3(sum.dal_kg)},
+    fruit:  {amt: gn('kf_fruit_amt')},
+    veg:    {amt: gn('kf_veg_amt')},
+    fuel:   {amt: gn('kf_fuel_amt')}
+  };
+  saveState();
+  showToast('मासिक रसोई खर्च सेव हो गया ✓');
+  if(openPdf) window._openPrint('kitchen');
+};
+
 function buildKitchenMonthlyPrintHTML(){
   const sum = calcMonthSummary(activeYear, activeMonth);
   const s = state.school;
   const mName = `${MONTHS_HI[activeMonth]} ${activeYear}`;
   const endDate = `${String(sum.dim).padStart(2,'0')}/${String(activeMonth+1).padStart(2,'0')}/${activeYear}`;
   const ccTot = sum.costP + sum.costU;
+  const kf = getKitchenEntryData(activeYear, activeMonth, sum);
+  const avgVeg = sum.mealDays > 0 ? (sum.veg_kg / sum.mealDays).toFixed(3) : '0.000';
 
-  // Final % breakdown: दाल 22%, हरी सब्जी 17%, फल 19%, खाद्य तेल 18%, ईंधन व्यय 14%, नमक-मसाला 10% = 100%
-  const aDal = Math.round(ccTot * 22 / 100);
-  const aVeg = Math.round(ccTot * 17 / 100);
-  const aFru = Math.round(ccTot * 19 / 100);
-  const aOil = Math.round(ccTot * 18 / 100);
-  const aFul = Math.round(ccTot * 14 / 100);
-  const aMas = Math.max(0, ccTot - (aDal + aVeg + aFru + aOil + aFul));
+  const fmtQty = v => (v !== '' && v != null && num(v) > 0) ? `${f3(v)} kg` : '—';
+  const fmtRate = v => (v !== '' && v != null && num(v) > 0) ? `₹${f2(v)}/kg` : '—';
 
-  const rateStr = (amt, kg) => (kg > 0 && amt > 0) ? `₹${(amt / kg).toFixed(2)}/kg` : '—';
-
-  const rowsData = [
-    {no:1, name:'दाल', pct:22, qty: f3(sum.dal_kg) + ' kg', rate: rateStr(aDal, sum.dal_kg), amt: aDal, editQty:false},
-    {no:2, name:'हरी सब्जी', pct:17, qty: f3(sum.veg_kg) + ' kg', rate: rateStr(aVeg, sum.veg_kg), amt: aVeg, editQty:false},
-    {no:3, name:'फल', pct:19, qty: '—', rate: '—', amt: aFru, editQty:true},
-    {no:4, name:'खाद्य तेल', pct:18, qty: f3(sum.oil_kg) + ' kg', rate: rateStr(aOil, sum.oil_kg), amt: aOil, editQty:false},
-    {no:5, name:'ईंधन व्यय', pct:14, qty: '—', rate: '—', amt: aFul, editQty:true},
-    {no:6, name:'नमक-मसाला', pct:10, qty: '—', rate: '—', amt: aMas, editQty:true}
+  const rows = [
+    [1, 'मिर्ची पाउडर', fmtQty(kf.mirch?.qty), fmtRate(kf.mirch?.rate), num(kf.mirch?.amt)],
+    [2, 'हल्दी पाउडर',  fmtQty(kf.haldi?.qty), fmtRate(kf.haldi?.rate), num(kf.haldi?.amt)],
+    [3, 'धनिया पाउडर',  fmtQty(kf.dhania?.qty), fmtRate(kf.dhania?.rate), num(kf.dhania?.amt)],
+    [4, 'जीरा',         fmtQty(kf.jeera?.qty), fmtRate(kf.jeera?.rate), num(kf.jeera?.amt)],
+    [5, 'नमक',          fmtQty(kf.namak?.qty), fmtRate(kf.namak?.rate), num(kf.namak?.amt)],
+    [6, 'खाद्य तेल',    fmtQty(kf.oil?.qty),   fmtRate(kf.oil?.rate),   num(kf.oil?.amt)],
+    [7, 'दाल',          fmtQty(kf.dal?.qty),   fmtRate(kf.dal?.rate),   num(kf.dal?.amt)],
+    [8, 'फल',           'बिल संलग्न',          '—',                     num(kf.fruit?.amt)],
+    [9, 'हरी सब्जियाँ', `${f3(sum.veg_kg)} kg (${avgVeg} kg/दिन) • बिल संलग्न`, '—', num(kf.veg?.amt)],
+    [10,'ईंधन व्यय',    'बिल संलग्न',          '—',                     num(kf.fuel?.amt)]
   ];
 
-  const rowsHtml = rowsData.map(r => `
-    <tr>
-      <td>${r.no}</td>
-      <td class="a4-left bold">${r.name}</td>
-      <td class="bold">${r.pct}%</td>
-      <td ${r.editQty ? 'contenteditable="true" class="editable-cell"' : ''}>${r.qty}</td>
-      <td contenteditable="true" class="editable-cell">${r.rate}</td>
-      <td class="a4-right bold">₹${f2(r.amt)}</td>
-    </tr>`).join('');
+  const grandTot = rows.reduce((a, r) => a + r[4], 0);
 
   return `
-  <div class="a4-page" style="font-size:12px;line-height:1.45;padding:11mm 10mm;">
+  <div class="a4-page" style="font-size:11.5px;line-height:1.4;padding:10mm 9mm;">
     <div class="a4-sec">
-      <div class="a4-title" style="font-size:17px;">मासिक रसोई खर्च — फाइनल बिल</div>
-      <div class="a4-sub" style="font-size:12.5px;">प्रधानमंत्री पोषण शक्ति निर्माण (PM POSHAN / MDM) — माह : ${mName}</div>
-      <table class="a4-table roomy" style="margin-top:8px;">
+      <div class="a4-title" style="font-size:16.5px;">मासिक रसोई खर्च — फाइनल बिल</div>
+      <div class="a4-sub" style="font-size:12px;">प्रधानमंत्री पोषण शक्ति निर्माण (PM POSHAN / MDM) — माह : ${mName}</div>
+      <table class="a4-table" style="margin-top:6px;">
         <tr>
-          <td class="a4-left bold" style="width:20%;">विद्यालय का नाम</td>
+          <td class="a4-left bold" style="width:19%;">विद्यालय का नाम</td>
           <td class="a4-left bold" colspan="3">${esc(s.name)}</td>
           <td class="bold" style="width:14%;">MDM कोड</td>
           <td style="width:15%;">${esc(s.mdmCode)}</td>
@@ -2908,47 +3079,53 @@ function buildKitchenMonthlyPrintHTML(){
           <td class="bold">${sum.mealDays} दिवस</td>
           <td class="bold">लाभान्वित छात्र (1-5 / 6-8)</td>
           <td class="bold">${sum.sumMP} / ${sum.sumMU} (योग: ${sum.sumMP+sum.sumMU})</td>
-          <td class="bold">कुल CC राशि</td>
+          <td class="bold">मासिक CC राशि</td>
           <td class="bold">₹${f2(ccTot)}</td>
         </tr>
       </table>
     </div>
 
     <div class="a4-sec">
-      <div class="bold" style="margin-bottom:6px;font-size:13px;color:#1e3a8a;">माह ${mName} का मदवार रसोई खर्च विवरण (kg + ₹)</div>
-      <table class="a4-table roomy">
+      <div class="row-between" style="margin-bottom:5px;">
+        <div class="bold" style="font-size:12.5px;color:#1e3a8a;">माह ${mName} का मदवार रसोई खर्च विवरण (मात्रा, दर एवं राशि)</div>
+        <button type="button" class="no-print" onclick="document.getElementById('print-root').innerHTML='';window._go('kitchenEntry');" style="font-size:11px;padding:4px 10px;border:1px solid #1d4ed8;background:#eff6ff;color:#1d4ed8;font-weight:700;border-radius:6px;cursor:pointer;">✏️ एंट्री बदलें</button>
+      </div>
+      <table class="a4-table">
         <thead>
           <tr>
-            <th style="width:8%;">क्र.सं.</th>
-            <th class="a4-left">मद</th>
-            <th style="width:12%;">%</th>
-            <th style="width:20%;">मात्रा (kg)</th>
-            <th style="width:20%;">दर (₹)</th>
+            <th style="width:7%;">क्र.सं.</th>
+            <th class="a4-left" style="width:24%;">मद का नाम</th>
+            <th style="width:31%;">मात्रा / विवरण</th>
+            <th style="width:18%;">दर (₹)</th>
             <th style="width:20%;">राशि (₹)</th>
           </tr>
         </thead>
         <tbody>
-          ${rowsHtml}
-          <tr style="background:#eff6ff;font-size:13.5px;">
-            <td colspan="2" class="a4-right bold">महायोग :</td>
-            <td class="bold">100%</td>
-            <td>—</td>
-            <td>—</td>
-            <td class="a4-right bold">₹${f2(ccTot)}</td>
+          ${rows.map(([no, nm, q, rt, am]) => `
+            <tr>
+              <td>${no}</td>
+              <td class="a4-left bold">${nm}</td>
+              <td>${q}</td>
+              <td>${rt}</td>
+              <td class="a4-right bold">₹${f2(am)}</td>
+            </tr>`).join('')}
+          <tr style="background:#eff6ff;font-size:13px;">
+            <td colspan="4" class="a4-right bold">महायोग :</td>
+            <td class="a4-right bold">₹${f2(grandTot)}</td>
           </tr>
         </tbody>
       </table>
-      <div style="margin-top:10px;padding:8px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;">
-        <b>महायोग (शब्दों में) :</b> ${numberToHindiWords(ccTot)}
+      <div style="margin-top:8px;padding:7px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+        <b>महायोग (शब्दों में) :</b> ${numberToHindiWords(grandTot)}
       </div>
     </div>
 
-    <div class="a4-sec" style="font-size:11.5px;line-height:1.55;border:1px dashed #64748b;padding:9px 11px;border-radius:6px;">
-      <b>प्रमाण-पत्र :</b> प्रमाणित किया जाता है कि माह <b>${mName}</b> में विद्यालय के <b>${sum.mealDays}</b> कार्य-दिवसों में छात्रों के मिड-डे मील (PM POSHAN) हेतु उपरोक्त मदों (दाल, हरी सब्जी, फल, खाद्य तेल, ईंधन व्यय एवं नमक-मसाला) पर कुल राशि <b>₹${f2(ccTot)}</b> (${numberToHindiWords(ccTot)}) का व्यय नियमानुसार किया गया है।
+    <div class="a4-sec" style="font-size:11px;line-height:1.5;border:1px dashed #64748b;padding:8px 10px;border-radius:6px;">
+      <b>प्रमाण-पत्र :</b> प्रमाणित किया जाता है कि माह <b>${mName}</b> में विद्यालय के <b>${sum.mealDays}</b> कार्य-दिवसों में छात्रों के मिड-डे मील (PM POSHAN) हेतु उपरोक्त मसाले, तेल, दाल, फल, हरी सब्जियाँ एवं ईंधन पर कुल राशि <b>₹${f2(grandTot)}</b> (${numberToHindiWords(grandTot)}) का व्यय नियमानुसार किया गया है तथा संबंधित बिल संलग्न हैं।
     </div>
 
-    <div class="a4-sign" style="padding-top:20px;">
-      <div><b>हस्ताक्षर पोषाहार प्रभारी</b><br><span style="font-size:10.5px;">मोबाइल: ${esc(s.mobile)}</span></div>
+    <div class="a4-sign" style="padding-top:16px;">
+      <div><b>हस्ताक्षर पोषाहार प्रभारी</b><br><span style="font-size:10px;">मोबाइल: ${esc(s.mobile)}</span></div>
       <div style="text-align:right;"><b>हस्ताक्षर संस्था प्रधान एवं विद्यालय सील</b></div>
     </div>
   </div>`;
@@ -3055,6 +3232,7 @@ function render(){
     else if(route === 'holidays') root.innerHTML = renderHolidays();
     else if(route === 'bill') root.innerHTML = renderBill();
     else if(route === 'adcfEntry') root.innerHTML = renderADCFEntry();
+    else if(route === 'kitchenEntry') root.innerHTML = renderKitchenEntry();
     else if(route === 'more') root.innerHTML = renderMore();
     else if(route === 'rates') root.innerHTML = renderRates();
     else if(route === 'cooks') root.innerHTML = renderCooks();
