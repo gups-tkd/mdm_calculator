@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>MDM Calculator — एमडीएम कैलकुलेटर</title>
-<meta name="theme-color" content="#1d4ed8">
+<meta name="theme-color" content="#dc2626">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,15 +14,22 @@
 <link rel="icon" type="image/png" href="./icon.png">
 <style>
 :root{
+  --red:#dc2626;
+  --red-dark:#991b1b;
+  --red-soft:#fef2f2;
   --blue:#1d4ed8;
   --blue-dark:#1e3a8a;
   --blue-soft:#eff6ff;
-  --pink:#db2777;
-  --pink-dark:#9d174d;
-  --pink-soft:#fdf2f8;
-  --grad:linear-gradient(135deg,#1d4ed8 0%,#9333ea 52%,#db2777 100%);
-  --grad-soft:linear-gradient(135deg,#eff6ff 0%,#fdf2f8 100%);
-  --bg:#f8fafc;
+  --yellow:#eab308;
+  --yellow-bright:#facc15;
+  --yellow-dark:#854d0e;
+  --yellow-soft:#fefce8;
+  --pink:#dc2626;
+  --pink-dark:#991b1b;
+  --pink-soft:#fef2f2;
+  --grad:linear-gradient(135deg,#dc2626 0%,#1d4ed8 64%,#ca8a04 100%);
+  --grad-soft:linear-gradient(135deg,#fef2f2 0%,#eff6ff 52%,#fefce8 100%);
+  --bg:#fffdf7;
   --card:#ffffff;
   --text:#0f172a;
   --muted:#64748b;
@@ -31,7 +38,7 @@
   --warn:#d97706;
   --err:#dc2626;
   --radius:16px;
-  --shadow:0 4px 16px rgba(29,78,216,0.08);
+  --shadow:0 4px 16px rgba(220,38,38,0.08);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,-apple-system,'Noto Sans Devanagari',sans-serif;min-height:100vh;overflow-x:hidden;}
@@ -42,17 +49,17 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield;}
 
 .app-shell{width:100%;max-width:100%;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:84px;}@media(min-width:1024px) and (hover:hover) and (pointer:fine){.app-shell,.bottom-nav,.modal-sheet{max-width:540px;}}
 .my-picker{display:flex;align-items:center;gap:6px;flex:1;justify-content:center;}.my-select{padding:7px 8px;border:1.5px solid var(--border);border-radius:10px;font-size:14.5px;font-weight:700;color:var(--blue-dark);background:#fff;font-family:inherit;outline:none;width:auto;}
-.topbar{position:sticky;top:0;z-index:40;background:var(--grad);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 3px 12px rgba(29,78,216,0.22);}
+.topbar{position:sticky;top:0;z-index:40;background:var(--grad);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:3px solid var(--yellow-bright);box-shadow:0 3px 12px rgba(220,38,38,0.22);text-shadow:0 1px 2px rgba(15,23,42,0.22);}
 .topbar-left{display:flex;align-items:center;gap:10px;min-width:0;}
 .topbar-title{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .icon-btn{background:rgba(255,255,255,0.18);border:none;color:#fff;width:36px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;flex-shrink:0;}
 .icon-btn:active{transform:scale(0.95);}
-.pill-btn{background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.35);color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;}
+.pill-btn{background:rgba(255,255,255,0.2);border:1.5px solid rgba(250,204,21,0.75);color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;}
 
 .page{padding:14px;}
 .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:var(--shadow);}
-.hero-card{background:var(--grad);color:#fff;border:none;border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:0 8px 22px rgba(219,39,119,0.22);}
-.soft-card{background:var(--grad-soft);border:1px solid #f5d0fe;border-radius:var(--radius);padding:14px;margin-bottom:12px;}
+.hero-card{background:var(--grad);color:#fff;border:1.5px solid rgba(250,204,21,0.65);border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:0 8px 22px rgba(220,38,38,0.22);text-shadow:0 1px 2px rgba(15,23,42,0.22);}
+.soft-card{background:var(--grad-soft);border:1.5px solid #fde047;border-radius:var(--radius);padding:14px;margin-bottom:12px;}
 
 h2,h3,h4{margin:0 0 8px 0;}
 .muted{color:var(--muted);font-size:13px;}
@@ -70,18 +77,18 @@ h2,h3,h4{margin:0 0 8px 0;}
 
 .btn{width:100%;padding:13px 16px;border:none;border-radius:13px;font-size:15px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:inherit;transition:transform .1s,opacity .15s;}
 .btn:active{transform:scale(0.98);}
-.btn-primary{background:var(--grad);color:#fff;box-shadow:0 4px 14px rgba(29,78,216,0.28);}
-.btn-pink{background:var(--pink);color:#fff;}
+.btn-primary{background:var(--grad);color:#fff;border:1px solid rgba(250,204,21,0.55);box-shadow:0 4px 14px rgba(220,38,38,0.26);text-shadow:0 1px 2px rgba(15,23,42,0.22);}
+.btn-pink{background:var(--red);color:#fff;border-bottom:2.5px solid var(--yellow-bright);}
 .btn-blue{background:var(--blue);color:#fff;}
 .btn-outline{background:#fff;color:var(--blue);border:1.5px solid var(--blue);}
 .btn-soft{background:var(--blue-soft);color:var(--blue-dark);border:1px solid #bfdbfe;}
-.btn-pink-soft{background:var(--pink-soft);color:var(--pink-dark);border:1px solid #fbcfe8;}
+.btn-pink-soft{background:var(--yellow-soft);color:var(--yellow-dark);border:1.5px solid #facc15;}
 .btn-danger{background:#fef2f2;color:var(--err);border:1px solid #fecaca;}
 .btn-sm{padding:8px 12px;font-size:13px;width:auto;border-radius:10px;}
 
 .chip-group{display:flex;flex-wrap:wrap;gap:8px;}
 .chip{padding:9px 14px;border-radius:12px;border:1.5px solid var(--border);background:#fff;font-size:14px;font-weight:600;cursor:pointer;color:var(--text);}
-.chip.active{background:var(--grad-soft);border-color:var(--pink);color:var(--blue-dark);}
+.chip.active{background:var(--grad-soft);border-color:var(--red);color:var(--blue-dark);box-shadow:0 0 0 2px rgba(250,204,21,0.45);}
 
 .table{width:100%;border-collapse:collapse;font-size:13.5px;}
 .table th,.table td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left;}
@@ -90,7 +97,7 @@ h2,h3,h4{margin:0 0 8px 0;}
 
 .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;}
 .badge-blue{background:var(--blue-soft);color:var(--blue);}
-.badge-pink{background:var(--pink-soft);color:var(--pink);}
+.badge-pink{background:var(--yellow-soft);color:var(--red-dark);border:1px solid #fde047;}
 .badge-ok{background:#ecfdf5;color:var(--ok);}
 .badge-warn{background:#fffbeb;color:var(--warn);}
 .badge-err{background:#fef2f2;color:var(--err);}
@@ -98,8 +105,8 @@ h2,h3,h4{margin:0 0 8px 0;}
 .app-footer{text-align:center;font-size:12px;color:var(--muted);padding:10px 14px 16px;letter-spacing:0.4px;}.app-footer b{background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:800;}
 .bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:100%;background:#fff;border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px 8px;z-index:50;box-shadow:0 -4px 16px rgba(15,23,42,0.06);}
 .nav-item{border:none;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:5px 2px;border-radius:12px;color:var(--muted);font-size:11.5px;font-weight:600;font-family:inherit;}
-.nav-item.active{background:var(--grad-soft);color:var(--blue);}
-.nav-item.active svg{stroke:var(--pink);}
+.nav-item.active{background:var(--grad-soft);color:var(--blue-dark);border:1px solid #fde047;}
+.nav-item.active svg{stroke:var(--red);}
 
 .shortcut-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
 .shortcut{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 6px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--text);}
@@ -112,7 +119,7 @@ h2,h3,h4{margin:0 0 8px 0;}
 .switch input{opacity:0;width:0;height:0;}
 .slider{position:absolute;cursor:pointer;inset:0;background:#cbd5e1;border-radius:999px;transition:.2s;}
 .slider:before{content:"";position:absolute;height:20px;width:20px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;}
-.switch input:checked + .slider{background:var(--pink);}
+.switch input:checked + .slider{background:var(--red);}
 .switch input:checked + .slider:before{transform:translateX(22px);}
 
 .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:80;display:flex;align-items:flex-end;justify-content:center;}
@@ -123,13 +130,13 @@ h2,h3,h4{margin:0 0 8px 0;}
 
 .toast{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:600;z-index:120;box-shadow:0 6px 20px rgba(0,0,0,0.25);max-width:90%;text-align:center;}
 
-.landing-hero{background:linear-gradient(145deg,#1e3a8a 0%,#6d28d9 50%,#be185d 100%);color:#fff;border-radius:20px;padding:22px 16px;text-align:center;margin-bottom:14px;}
+.landing-hero{background:linear-gradient(145deg,#dc2626 0%,#1d4ed8 62%,#ca8a04 100%);color:#fff;border:2px solid #facc15;border-radius:20px;padding:22px 16px;text-align:center;margin-bottom:14px;text-shadow:0 1px 2px rgba(15,23,42,0.22);}
 .feat-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:13px;margin-bottom:10px;display:flex;gap:12px;align-items:flex-start;}
 .feat-ico{width:40px;height:40px;border-radius:11px;background:var(--grad-soft);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;}
 
 /* Print / A4 Modal */
 .print-overlay{position:fixed;inset:0;background:#e2e8f0;z-index:100;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:30px;}
-.print-toolbar{position:sticky;top:0;left:0;z-index:105;background:var(--grad);color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;}
+.print-toolbar{position:sticky;top:0;left:0;z-index:105;background:var(--grad);color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;border-bottom:3px solid #facc15;}
 .a4-wrap{display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:14px 10px;width:max-content;min-width:100%;}
 .a4-page{width:210mm;height:297mm;margin:0 auto;background:#fff;color:#000;padding:7mm 8mm;box-shadow:0 4px 18px rgba(0,0,0,0.18);font-family:'Segoe UI','Noto Sans Devanagari',Arial,sans-serif;font-size:11.5px;line-height:1.35;box-sizing:border-box;page-break-after:always;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;}
 .a4-page:last-child{page-break-after:auto;}
@@ -605,12 +612,12 @@ window._resetBankPrevAuto = function(mk){
 // Navigation & SVG Icons (original minimal vector set)
 function svgLogo(size=36){
   return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect width="64" height="64" rx="16" fill="url(#g1)"/>
-    <defs><linearGradient id="g1" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#1d4ed8"/><stop offset="1" stop-color="#db2777"/></linearGradient></defs>
-    <path d="M16 32h32a16 16 0 0 1-32 0Z" fill="#fff" fill-opacity="0.95"/>
-    <rect x="21" y="16" width="22" height="14" rx="4" fill="#fde047"/>
+    <rect width="64" height="64" rx="16" fill="url(#g1)" stroke="#facc15" stroke-width="2.5"/>
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#dc2626"/><stop offset="0.58" stop-color="#1d4ed8"/><stop offset="1" stop-color="#eab308"/></linearGradient></defs>
+    <path d="M16 32h32a16 16 0 0 1-32 0Z" fill="#fff" fill-opacity="0.96"/>
+    <rect x="21" y="16" width="22" height="14" rx="4" fill="#facc15"/>
     <text x="32" y="26" text-anchor="middle" font-size="9" font-weight="800" fill="#1e3a8a" font-family="sans-serif">MDM</text>
-    <circle cx="24" cy="40" r="2.2" fill="#db2777"/><circle cx="32" cy="40" r="2.2" fill="#1d4ed8"/><circle cx="40" cy="40" r="2.2" fill="#db2777"/>
+    <circle cx="24" cy="40" r="2.4" fill="#dc2626"/><circle cx="32" cy="40" r="2.4" fill="#1d4ed8"/><circle cx="40" cy="40" r="2.4" fill="#eab308"/>
   </svg>`;
 }
 
@@ -874,11 +881,11 @@ function renderHome(){
       <h4 style="margin:12px 2px 8px;color:var(--muted);">सभी काम</h4>
       <div class="shortcut-grid">
         <div class="shortcut" onclick="window._go('entry','${todayISO}')"><div class="shortcut-ico" style="background:#eff6ff;color:#1d4ed8;">📝</div>दैनिक एंट्री</div>
-        <div class="shortcut" onclick="window._go('bulk')"><div class="shortcut-ico" style="background:#fdf2f8;color:#db2777;">⚡</div>बल्क एंट्री</div>
-        <div class="shortcut" onclick="window._go('register')"><div class="shortcut-ico" style="background:#f5f3ff;color:#7c3aed;">📖</div>रजिस्टर</div>
-        <div class="shortcut" onclick="window._go('stock')"><div class="shortcut-ico" style="background:#fff7ed;color:#ea580c;">📦</div>स्टॉक व 1 अप्रैल</div>
+        <div class="shortcut" onclick="window._go('bulk')"><div class="shortcut-ico" style="background:#fefce8;color:#dc2626;">⚡</div>बल्क एंट्री</div>
+        <div class="shortcut" onclick="window._go('register')"><div class="shortcut-ico" style="background:#fefce8;color:#ca8a04;">📖</div>रजिस्टर</div>
+        <div class="shortcut" onclick="window._go('stock')"><div class="shortcut-ico" style="background:#fef2f2;color:#dc2626;">📦</div>स्टॉक व 1 अप्रैल</div>
         <div class="shortcut" onclick="window._go('holidays')"><div class="shortcut-ico" style="background:#ecfdf5;color:#059669;">📅</div>अवकाश</div>
-        <div class="shortcut" onclick="window._go('bill')"><div class="shortcut-ico" style="background:#eff6ff;color:#db2777;">🧾</div>बिल / UC PDF</div>
+        <div class="shortcut" onclick="window._go('bill')"><div class="shortcut-ico" style="background:#eff6ff;color:#dc2626;">🧾</div>बिल / UC PDF</div>
       </div>
     </div>
     ${bottomNavHtml()}`;
@@ -1012,7 +1019,7 @@ function renderEntryCalcHTML(grain, c, hasP, hasU){
       <div class="bold" style="color:var(--pink-dark);margin-bottom:4px;">कुकिंग खर्च</div>
       ${hasP?`<div class="row-between small"><span>प्रा. (1-5)</span><span class="bold">₹${f2(c.costP)}</span></div>`:''}
       ${hasU?`<div class="row-between small"><span>उ.प्रा. (6-8)</span><span class="bold">₹${f2(c.costU)}</span></div>`:''}
-      <div class="row-between" style="border-top:1px solid #f5d0fe;margin-top:6px;padding-top:6px;"><span class="bold">कुल योग</span><span class="bold" style="font-size:17px;color:var(--blue);">₹${f2(c.costTot)}</span></div>
+      <div class="row-between" style="border-top:1px solid #fde047;margin-top:6px;padding-top:6px;"><span class="bold">कुल योग</span><span class="bold" style="font-size:17px;color:var(--blue);">₹${f2(c.costTot)}</span></div>
     </div>`;
 }
 
@@ -1210,7 +1217,7 @@ function showKitchenSlip(iso, e, c){
           <div class="bold" style="font-size:17px;color:var(--ok);">✅ एंट्री सहेज दी गई</div>
           <span class="badge badge-pink">रसोई पर्ची</span>
         </div>
-        <pre style="white-space:pre-wrap;font-family:inherit;background:var(--grad-soft);border:1px solid #f5d0fe;border-radius:12px;padding:12px;font-size:13.5px;line-height:1.5;margin:0 0 12px;">${esc(txt)}</pre>
+        <pre style="white-space:pre-wrap;font-family:inherit;background:var(--grad-soft);border:1px solid #fde047;border-radius:12px;padding:12px;font-size:13.5px;line-height:1.5;margin:0 0 12px;">${esc(txt)}</pre>
         <div class="grid2" style="margin-bottom:8px;">
           <button class="btn btn-soft btn-sm" style="width:100%;" onclick="window._copySlip()">📋 कॉपी करें</button>
           <button class="btn btn-pink-soft btn-sm" style="width:100%;" onclick="window._waSlip()">📤 WhatsApp</button>
@@ -1392,7 +1399,7 @@ window._updateBulkPreview = function(){
         <div class="small muted">भरे जाएँगे</div>
         <div class="bold" style="font-size:18px;color:var(--ok);">${info.toFill.length} दिन</div>
       </div>
-      <div style="background:#fdf2f8;border-radius:10px;padding:8px 4px;text-align:center;">
+      <div style="background:#fefce8;border-radius:10px;padding:8px 4px;text-align:center;">
         <div class="small muted">रविवार</div>
         <div class="bold" style="font-size:18px;color:var(--pink);">${info.sundays}</div>
       </div>
@@ -1479,7 +1486,7 @@ function renderRegister(){
       mid = `<span class="muted">खाली</span>`;
     }
     rows += `
-      <div class="list-item" style="${(isSun||hol)?'background:#fdf2f8;padding:10px 8px;border-radius:10px;margin-bottom:4px;':''}" onclick="window._go('entry','${iso}')">
+      <div class="list-item" style="${(isSun||hol)?'background:#fefce8;padding:10px 8px;border-radius:10px;margin-bottom:4px;':''}" onclick="window._go('entry','${iso}')">
         <div class="row" style="min-width:0;">
           <div style="width:38px;text-align:center;flex-shrink:0;">
             <div class="bold" style="font-size:16px;color:${isSun?'var(--pink)':'var(--blue-dark)'};">${d}</div>
