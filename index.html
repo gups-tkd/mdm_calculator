@@ -2728,16 +2728,20 @@ function buildADCFPrintHTML(){
     [startYr, 9, 'Oct'], [startYr, 10, 'Nov'], [startYr, 11, 'Dec'],
     [startYr+1, 0, 'Jan'], [startYr+1, 1, 'Feb'], [startYr+1, 2, 'Mar']
   ];
-  let yrDays=0, yrMP=0, yrMU=0, yrWheat=0, yrRice=0, yrConv=0, yrCook=0;
+  let yrDays=0, yrMP=0, yrMU=0, yrWheat=0, yrRice=0, yrConv=0, yrSugar=0, yrMilkHon=0, yrCook=0, yrTotal=0;
   const mRows = fyMonths.map(([y, m, lbl])=>{
     const ms = calcMonthSummary(y, m);
     const w = ms.wheatP + ms.wheatU;
     const r = ms.riceP + ms.riceU;
     const conv = ms.costP + ms.costU;
+    const sugar = ms.sugarCostP + ms.sugarCostU;
+    const milkHon = ms.milkHonAmt;
+    const cch = ms.cookHonTotal;
+    const rowTot = conv + sugar + milkHon + cch;
     const totM = ms.sumMP + ms.sumMU;
     yrDays += ms.mealDays; yrMP += ms.sumMP; yrMU += ms.sumMU;
-    yrWheat += w; yrRice += r; yrConv += conv; yrCook += ms.cookHonTotal;
-    return `<tr><td>${lbl}</td><td>${ms.mealDays}</td><td>${ms.sumMP}</td><td>${ms.sumMU}</td><td>${totM}</td><td>${f3(w)}</td><td>${f3(r)}</td><td>${f2(conv)}</td><td>${ms.cookHonTotal.toFixed(0)}</td></tr>`;
+    yrWheat += w; yrRice += r; yrConv += conv; yrSugar += sugar; yrMilkHon += milkHon; yrCook += cch; yrTotal += rowTot;
+    return `<tr><td>${lbl}</td><td>${ms.mealDays}</td><td>${ms.sumMP}</td><td>${ms.sumMU}</td><td>${totM}</td><td>${f3(w)}</td><td>${f3(r)}</td><td>${f2(conv)}</td><td>${sugar.toFixed(0)}</td><td>${milkHon.toFixed(0)}</td><td>${cch.toFixed(0)}</td><td class="bold">${rowTot.toFixed(0)}</td></tr>`;
   }).join('');
 
   return `
@@ -2840,11 +2844,11 @@ function buildADCFPrintHTML(){
 
     <div class="a4-sec">
       <div class="bold" style="margin-bottom:2px;color:#1e3a8a;">Annual Monthly MDM Summary (Auto-Sync: April to March - Session ${esc(fy)})</div>
-      <table class="a4-table compact">
-        <thead><tr><th>Month</th><th>Days</th><th>Meals 1-5</th><th>Meals 6-8</th><th>Total Meals</th><th>Wheat (kg)</th><th>Rice (kg)</th><th>Conv. Cost (₹)</th><th>Cook Hon. (₹)</th></tr></thead>
+      <table class="a4-table compact" style="font-size:8.8px;">
+        <thead><tr><th>Month</th><th>Days</th><th>Meals 1-5</th><th>Meals 6-8</th><th>Total Meals</th><th>Wheat (kg)</th><th>Rice (kg)</th><th>Conv. Cost (₹)</th><th>Sugar Cost (₹)</th><th>Milk Hon. (₹)</th><th>CCH Cost (₹)</th><th>Total (₹)</th></tr></thead>
         <tbody>
           ${mRows}
-          <tr style="font-weight:700;background:#f8fafc;"><td>TOTAL</td><td>${yrDays}</td><td>${yrMP}</td><td>${yrMU}</td><td>${yrMP+yrMU}</td><td>${f3(yrWheat)}</td><td>${f3(yrRice)}</td><td>₹${f2(yrConv)}</td><td>₹${yrCook.toFixed(0)}</td></tr>
+          <tr style="font-weight:700;background:#f8fafc;"><td>TOTAL</td><td>${yrDays}</td><td>${yrMP}</td><td>${yrMU}</td><td>${yrMP+yrMU}</td><td>${f3(yrWheat)}</td><td>${f3(yrRice)}</td><td>₹${f2(yrConv)}</td><td>₹${yrSugar.toFixed(0)}</td><td>₹${yrMilkHon.toFixed(0)}</td><td>₹${yrCook.toFixed(0)}</td><td>₹${yrTotal.toFixed(0)}</td></tr>
         </tbody>
       </table>
     </div>
