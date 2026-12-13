@@ -137,6 +137,7 @@ h2,h3,h4{margin:0 0 8px 0;}
 .a4-table{width:100%;border-collapse:collapse;margin-bottom:0;}
 .a4-table th,.a4-table td{border:1px solid #222;padding:4.5px 4px;text-align:center;font-size:10.8px;}
 .a4-table.compact th,.a4-table.compact td{padding:3.2px 4px;font-size:10.2px;}
+.uc-p2 .a4-table.compact th,.uc-p2 .a4-table.compact td{padding:2.2px 3.5px;font-size:9.4px;}
 .a4-table.roomy th,.a4-table.roomy td{padding:7px 6px;font-size:12px;}
 .a4-table th{background:#f1f5f9;font-weight:700;}
 .a4-left{text-align:left !important;}
@@ -1059,6 +1060,21 @@ function getOpeningFYStart(stObj){
   return `${y}-04-01`;
 }
 
+function getNormalizedTxn(t){
+  const negTypes = ['school_lend', 'loan_repay', 'adjust_minus'];
+  const posTypes = ['supplier_in', 'dealer_borrow', 'school_borrow', 'loan_recover'];
+  const keys = ['wheatP', 'wheatU', 'riceP', 'riceU', 'milkP', 'milkU'];
+  const out = {};
+  if(negTypes.includes(t.type)){
+    keys.forEach(k => out[k] = -Math.abs(num(t[k])));
+  } else if(posTypes.includes(t.type)){
+    keys.forEach(k => out[k] = Math.abs(num(t[k])));
+  } else {
+    keys.forEach(k => out[k] = num(t[k]));
+  }
+  return out;
+}
+
 function recalcAllStock(stObj){
   const target = stObj || state;
   const ob = target.openingBalance || {};
@@ -1068,10 +1084,12 @@ function recalcAllStock(stObj){
   let mP = num(ob.milkP),  mU = num(ob.milkU);
 
   for(const t of (target.stockTxns || [])){
+    const nt = getNormalizedTxn(t);
+    Object.assign(t, nt);
     if(t.date && t.date < fyStart) continue;
-    wP += num(t.wheatP); wU += num(t.wheatU);
-    rP += num(t.riceP);  rU += num(t.riceU);
-    mP += num(t.milkP);  mU += num(t.milkU);
+    wP += nt.wheatP; wU += nt.wheatU;
+    rP += nt.riceP;  rU += nt.riceU;
+    mP += nt.milkP;  mU += nt.milkU;
   }
 
   const hasP = (target.school?.classes || 'both') !== 'u';
@@ -1579,14 +1597,37 @@ function renderStock(){
         ${hasP?`<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);"><span>प्रा. (1-5)</span><span class="bold">${f3(st.riceP)} kg</span></div>`:''}
         ${hasU?`<div class="row-between" style="padding:6px 0;"><span>उ.प्रा. (6-8)</span><span class="bold">${f3(st.riceU)} kg</span></div>`:''}
       </div>
+      ${(()=>{
+        const fyStart = getOpeningFYStart(state);
+        const openM = (hasP?num(ob.milkP):0) + (hasU?num(ob.milkU):0);
+        let recM = 0, lentM = 0, expMP = 0, expMU = 0;
+        for(const t of (state.stockTxns || [])){
+          if(t.date && t.date < fyStart) continue;
+          const nt = getNormalizedTxn(t);
+          const mv = (hasP?nt.milkP:0) + (hasU?nt.milkU:0);
+          if(mv > 0) recM += mv;
+          else if(mv < 0) lentM += Math.abs(mv);
+        }
+        for(const [iso, e] of Object.entries(state.entries || {})){
+          if(iso >= fyStart && e && e.cooked && e.ded){
+            if(hasP) expMP += num(e.ded.milkP);
+            if(hasU) expMU += num(e.ded.milkU);
+          }
+        }
+        const totMilkRem = (hasP?num(st.milkP):0) + (hasU?num(st.milkU):0);
+        return `
       <div class="card">
         <div class="row-between" style="margin-bottom:6px;">
-          <div class="bold" style="color:var(--blue-dark);">🥛 दूध पाउडर (वर्तमान शेष)</div>
+          <div class="bold" style="color:var(--blue-dark);">🥛 दूध पाउडर (वर्तमान शेष: ${f3(totMilkRem)} kg)</div>
           <span class="badge badge-pink">${MONTHS_HI[activeMonth]} खर्च: ${f3(sum.mpTot_kg)} kg</span>
         </div>
-        ${hasP?`<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);"><span>प्रा. (1-5) <span class="small muted">(माह खर्च: ${f3(sum.mpP_kg)} kg)</span></span><span class="bold">${f3(st.milkP)} kg</span></div>`:''}
-        ${hasU?`<div class="row-between" style="padding:6px 0;"><span>उ.प्रा. (6-8) <span class="small muted">(माह खर्च: ${f3(sum.mpU_kg)} kg)</span></span><span class="bold">${f3(st.milkU)} kg</span></div>`:''}
-      </div>
+        ${hasP?`<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);"><span>प्रा. (1-5) <span class="small muted">(माह: ${f3(sum.mpP_kg)} | कुल व्यय: ${f3(expMP)} kg)</span></span><span class="bold">${f3(st.milkP)} kg</span></div>`:''}
+        ${hasU?`<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);"><span>उ.प्रा. (6-8) <span class="small muted">(माह: ${f3(sum.mpU_kg)} | कुल व्यय: ${f3(expMU)} kg)</span></span><span class="bold">${f3(st.milkU)} kg</span></div>`:''}
+        <div class="small muted" style="margin-top:6px;line-height:1.5;">
+          <b>हिसाब:</b> 1 अप्रैल शेष (${f3(openM)}) + प्राप्ति (${f3(recM)}) − उधार/कटौती (${f3(lentM)}) − कुल व्यय (${f3(expMP+expMU)}) = <b style="color:var(--ok);">${f3(totMilkRem)} kg</b>
+        </div>
+      </div>`;
+      })()}
 
       <button class="btn btn-primary" onclick="window._setStockTab('txn',true)">＋ स्टॉक मैनेजमेंट (प्राप्ति / उधार / 1 अप्रैल)</button>
 
@@ -1599,7 +1640,10 @@ function renderStock(){
             <div>
               <div class="bold small">${esc(meta.label)}</div>
               <div class="small muted">${fmtDateIN(t.date)}${t.party?' • '+esc(t.party):''}</div>
-              <div class="small">गेहूं: ${(num(t.wheatP)+num(t.wheatU)).toFixed(2)} | चावल: ${(num(t.riceP)+num(t.riceU)).toFixed(2)} | दूध: ${(num(t.milkP)+num(t.milkU)).toFixed(2)} kg</div>
+              <div class="small">${t.type==='internal_swap'
+                ? `गेहूं: ${num(t.wheatP)>0?'+':''}${num(t.wheatP).toFixed(2)} / ${num(t.wheatU)>0?'+':''}${num(t.wheatU).toFixed(2)} | चावल: ${num(t.riceP)>0?'+':''}${num(t.riceP).toFixed(2)} / ${num(t.riceU)>0?'+':''}${num(t.riceU).toFixed(2)} | दूध: ${num(t.milkP)>0?'+':''}${num(t.milkP).toFixed(2)} / ${num(t.milkU)>0?'+':''}${num(t.milkU).toFixed(2)} kg`
+                : `गेहूं: ${(num(t.wheatP)+num(t.wheatU)).toFixed(2)} | चावल: ${(num(t.riceP)+num(t.riceU)).toFixed(2)} | दूध: ${(num(t.milkP)+num(t.milkU)).toFixed(2)} kg`
+              }</div>
             </div>
             <div class="row" style="gap:6px;flex-shrink:0;">
               <button class="btn btn-soft btn-sm" onclick="window._editStockTxn('${t.id}')">✏️</button>
@@ -1724,12 +1768,12 @@ window._saveStockTxn = function(){
   const type = document.getElementById('st_type').value;
   const date = document.getElementById('st_date').value || toISODate(new Date());
   const party = (document.getElementById('st_party').value||'').trim();
-  const wP = num(document.getElementById('st_wP').value);
-  const wU = num(document.getElementById('st_wU').value);
-  const rP = num(document.getElementById('st_rP').value);
-  const rU = num(document.getElementById('st_rU').value);
-  const mP = num(document.getElementById('st_mP').value);
-  const mU = num(document.getElementById('st_mU').value);
+  const wP = Math.abs(num(document.getElementById('st_wP').value));
+  const wU = Math.abs(num(document.getElementById('st_wU').value));
+  const rP = Math.abs(num(document.getElementById('st_rP').value));
+  const rU = Math.abs(num(document.getElementById('st_rU').value));
+  const mP = Math.abs(num(document.getElementById('st_mP').value));
+  const mU = Math.abs(num(document.getElementById('st_mU').value));
   if(!(wP||wU||rP||rU||mP||mU)){ showToast('कृपया कम से कम एक मात्रा भरें'); return; }
 
   let delta = {wheatP:0,wheatU:0,riceP:0,riceU:0,milkP:0,milkU:0};
@@ -2350,14 +2394,15 @@ function buildUCPrintHTML(){
   const curMonthStart = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-01`;
   const curMonthEnd = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${String(sum.dim).padStart(2,'0')}`;
 
-  function grainStats(field, isWheat){
+  function itemStats(field, curExpVal, isMilk){
     let priorRec = 0, curRec = 0, otherSrc = 0, dealerNet = 0, priorExp = 0;
     for(const t of state.stockTxns){
       if(t.date < fyStart || t.date > curMonthEnd) continue;
-      const v = num(t[field]);
+      const nt = getNormalizedTxn(t);
+      const v = num(nt[field]);
       if(t.type === 'supplier_in'){
         if(t.date < curMonthStart) priorRec += v; else curRec += v;
-      } else if(t.type === 'dealer_borrow' || t.type === 'loan_repay'){
+      } else if(isMilk ? ['dealer_borrow','school_borrow','school_lend','loan_repay','loan_recover','adjust_minus'].includes(t.type) : (t.type === 'dealer_borrow' || t.type === 'loan_repay')){
         dealerNet += v;
       } else {
         otherSrc += v;
@@ -2369,18 +2414,23 @@ function buildUCPrintHTML(){
       }
     }
     const open = num(ob[field]);
-    const curExp = isWheat ? (field==='wheatP'?sum.wheatP:sum.wheatU) : (field==='riceP'?sum.riceP:sum.riceU);
+    const curExp = num(curExpVal);
     const totalAvail = open + priorRec + curRec + otherSrc + dealerNet;
     const totalExp = priorExp + curExp;
     const closing = totalAvail - totalExp;
     return {open, priorRec, curRec, otherSrc, dealerNet, totalAvail, priorExp, curExp, totalExp, closing};
   }
-  const gWP = grainStats('wheatP', true);
-  const gRP = grainStats('riceP', false);
-  const gWU = grainStats('wheatU', true);
-  const gRU = grainStats('riceU', false);
+  const gWP = itemStats('wheatP', sum.wheatP, false);
+  const gRP = itemStats('riceP', sum.riceP, false);
+  const gWU = itemStats('wheatU', sum.wheatU, false);
+  const gRU = itemStats('riceU', sum.riceU, false);
   const gTot = {};
   Object.keys(gWP).forEach(k => gTot[k] = gWP[k]+gRP[k]+gWU[k]+gRU[k]);
+
+  const mPStats = itemStats('milkP', sum.mpP_kg, true);
+  const mUStats = itemStats('milkU', sum.mpU_kg, true);
+  const mTot = {};
+  Object.keys(mPStats).forEach(k => mTot[k] = mPStats[k]+mUStats[k]);
 
   let dayRows = '';
   for(let d=1; d<=31; d++){
@@ -2476,7 +2526,7 @@ function buildUCPrintHTML(){
   }
 
   const page2 = `
-  <div class="a4-page" style="padding:7mm 8mm;font-size:10px;line-height:1.3;">
+  <div class="a4-page uc-p2" style="padding:5.5mm 7mm;font-size:9.5px;line-height:1.25;">
     <div class="a4-sec">
       <div class="bold" style="margin-bottom:3px;font-size:11px;">1. माह ${mName} भुगतान योग्य राशि हेतु विवरण</div>
       <table class="a4-table compact" style="margin-bottom:4px;">
@@ -2508,6 +2558,22 @@ function buildUCPrintHTML(){
         </thead>
         <tbody>
           ${[['1 से 5','गेहूं',gWP],['1 से 5','चावल',gRP],['6 से 8','गेहूं',gWU],['6 से 8','चावल',gRU],['योग','',gTot]].map(([c,g,d])=>`
+          <tr style="${c==='योग'?'font-weight:700;background:#f8fafc;':''}">
+            <td>${c}</td><td>${g}</td><td>${f3(d.open)}</td><td>${f3(d.priorRec)}</td><td>${f3(d.curRec)}</td><td>${f3(d.otherSrc)}</td><td>${f3(d.dealerNet)}</td><td>${f3(d.totalAvail)}</td><td>${f3(d.priorExp)}</td><td>${f3(d.curExp)}</td><td>${f3(d.totalExp)}</td><td class="bold">${f3(d.closing)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="a4-sec">
+      <div class="bold" style="margin-bottom:2px;font-size:10.5px;">2 (अ). दूध पाउडर (मात्रा किलोग्राम में अंकित करें)</div>
+      <table class="a4-table compact">
+        <thead>
+          <tr><th>कक्षा</th><th>सामग्री</th><th>${fyStartLabel} के शेष</th><th>सरकार से ${fyStartLabel} से गत माह तक प्राप्ति</th><th>सरकार से माह के दौरान प्राप्ति</th><th>अन्य स्त्रोत से प्राप्ति</th><th>अन्य विद्यालय / डीलर से उधार लिया व दिया (+/- में दर्शावे)</th><th>कुल कॉलम संख्या (2+3+4+5+6) का योग</th><th>01.04 से गत माह तक व्यय</th><th>माह के दौरान व्यय</th><th>कुल कॉलम संख्या (8+9) का योग</th><th>माह के अंत में शेष (7-10)</th></tr>
+          <tr style="background:#e2e8f0;"><th>1</th><th></th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th></tr>
+        </thead>
+        <tbody>
+          ${[['1 से 5','दूध पाउडर',mPStats],['6 से 8','दूध पाउडर',mUStats],['योग','',mTot]].map(([c,g,d])=>`
           <tr style="${c==='योग'?'font-weight:700;background:#f8fafc;':''}">
             <td>${c}</td><td>${g}</td><td>${f3(d.open)}</td><td>${f3(d.priorRec)}</td><td>${f3(d.curRec)}</td><td>${f3(d.otherSrc)}</td><td>${f3(d.dealerNet)}</td><td>${f3(d.totalAvail)}</td><td>${f3(d.priorExp)}</td><td>${f3(d.curExp)}</td><td>${f3(d.totalExp)}</td><td class="bold">${f3(d.closing)}</td>
           </tr>`).join('')}
@@ -2607,7 +2673,8 @@ function buildCBEOPrintHTML(){
   let supIn = 0, othIn = 0, othOut = 0;
   for(const t of state.stockTxns){
     if(t.date < curMonthStart || t.date > curMonthEnd) continue;
-    const mv = num(t.milkP) + num(t.milkU);
+    const nt = getNormalizedTxn(t);
+    const mv = nt.milkP + nt.milkU;
     if(t.type === 'supplier_in') supIn += mv;
     else if(mv > 0) othIn += mv;
     else if(mv < 0) othOut += Math.abs(mv);
@@ -2617,7 +2684,8 @@ function buildCBEOPrintHTML(){
   let priorRec = 0, priorExp = 0;
   for(const t of state.stockTxns){
     if(t.date >= fyStart && t.date < curMonthStart){
-      priorRec += num(t.milkP) + num(t.milkU);
+      const nt = getNormalizedTxn(t);
+      priorRec += nt.milkP + nt.milkU;
     }
   }
   for(const [d, e] of Object.entries(state.entries)){
@@ -2628,9 +2696,9 @@ function buildCBEOPrintHTML(){
     }
   }
   const openApr = num(state.openingBalance.milkP) + num(state.openingBalance.milkU);
-  const openingMilk = Math.max(0, openApr + priorRec - priorExp);
-  const totalAvail = openingMilk + supIn + othIn - othOut;
-  const closingMilk = totalAvail - sum.mpTot_kg;
+  const openingMilk = +(openApr + priorRec - priorExp).toFixed(3);
+  const totalAvail = +(openingMilk + supIn + othIn - othOut).toFixed(3);
+  const closingMilk = +(totalAvail - sum.mpTot_kg).toFixed(3);
 
   return `
   <div class="a4-page" style="font-size:12.5px;line-height:1.55;padding:11mm 10mm;">
