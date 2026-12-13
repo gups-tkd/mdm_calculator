@@ -323,6 +323,7 @@ function loadState(){
     };
     if(merged.rates.oilP === 4.5) merged.rates.oilP = 5;
     if(merged.rates.oilU === 6.75) merged.rates.oilU = 7.5;
+    recalcAllStock(merged);
     return merged;
   }catch(e){
     return defaultState();
@@ -853,6 +854,9 @@ function renderHome(){
             <tr><td>🥛 दूध पाउडर</td>${hasP?`<td class="num">${f3(st.milkP)}</td>`:''}${hasU?`<td class="num">${f3(st.milkU)}</td>`:''}<td class="num bold">${f3((hasP?st.milkP:0)+(hasU?st.milkU:0))}</td></tr>
           </tbody>
         </table>
+        <div class="small muted" style="margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);">
+          <b>इस माह खर्च (${MONTHS_HI[activeMonth]}):</b> गेहूं ${f3(sum.wheatP+sum.wheatU)} kg • चावल ${f3(sum.riceP+sum.riceU)} kg • दूध पाउडर <b style="color:var(--pink);">${f3(sum.mpTot_kg)} kg</b>
+        </div>
       </div>
 
       <div class="soft-card row-between" style="cursor:pointer;" onclick="window._go('register')">
@@ -1045,6 +1049,78 @@ function applyStockDelta(ded, sign){
   state.stock.milkU  = +(num(state.stock.milkU)  + sign * num(ded.milkU)).toFixed(4);
 }
 
+function getOpeningFYStart(stObj){
+  const ob = stObj.openingBalance || {};
+  const fy = ob.fy ? String(ob.fy).trim() : '';
+  const yr = parseInt(fy.split('-')[0]);
+  if(!isNaN(yr) && yr > 2000) return `${yr}-04-01`;
+  const now = new Date();
+  const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${y}-04-01`;
+}
+
+function recalcAllStock(stObj){
+  const target = stObj || state;
+  const ob = target.openingBalance || {};
+  const fyStart = getOpeningFYStart(target);
+  let wP = num(ob.wheatP), wU = num(ob.wheatU);
+  let rP = num(ob.riceP),  rU = num(ob.riceU);
+  let mP = num(ob.milkP),  mU = num(ob.milkU);
+
+  for(const t of (target.stockTxns || [])){
+    if(t.date && t.date < fyStart) continue;
+    wP += num(t.wheatP); wU += num(t.wheatU);
+    rP += num(t.riceP);  rU += num(t.riceU);
+    mP += num(t.milkP);  mU += num(t.milkU);
+  }
+
+  const hasP = (target.school?.classes || 'both') !== 'u';
+  const hasU = (target.school?.classes || 'both') !== 'p';
+
+  for(const [iso, e] of Object.entries(target.entries || {})){
+    if(!e || !e.cooked){
+      if(e) e.ded = {wheatP:0,wheatU:0,riceP:0,riceU:0,milkP:0,milkU:0};
+      continue;
+    }
+    const dt = new Date(iso + 'T00:00:00');
+    const mk = monthKey(dt.getFullYear(), dt.getMonth());
+    const meta = (target.monthlyMeta || {})[mk];
+    const rates = (meta && meta.locked && meta.lockedRates) ? meta.lockedRates : (target.rates || DEFAULT_RATES);
+    const mealP = hasP ? num(e.mealP) : 0;
+    const mealU = hasU ? num(e.mealU) : 0;
+    const lkP = hasP ? num(e.milkP) : 0;
+    const lkU = hasU ? num(e.milkU) : 0;
+    const isBhamashah = (e.mealType || 'regular') === 'bhamashah_full';
+    const gP = isBhamashah ? 0 : (mealP * num(rates.grainP)) / 1000;
+    const gU = isBhamashah ? 0 : (mealU * num(rates.grainU)) / 1000;
+    const mpP = (lkP * num(rates.milkPowP)) / 1000;
+    const mpU = (lkU * num(rates.milkPowU)) / 1000;
+    const ded = {
+      wheatP: e.grain === 'गेहूं' ? gP : 0,
+      wheatU: e.grain === 'गेहूं' ? gU : 0,
+      riceP:  e.grain === 'चावल' ? gP : 0,
+      riceU:  e.grain === 'चावल' ? gU : 0,
+      milkP:  mpP,
+      milkU:  mpU
+    };
+    e.ded = ded;
+    if(iso >= fyStart){
+      wP -= ded.wheatP; wU -= ded.wheatU;
+      rP -= ded.riceP;  rU -= ded.riceU;
+      mP -= ded.milkP;  mU -= ded.milkU;
+    }
+  }
+
+  target.stock = {
+    wheatP: +wP.toFixed(4),
+    wheatU: +wU.toFixed(4),
+    riceP:  +rP.toFixed(4),
+    riceU:  +rU.toFixed(4),
+    milkP:  +mP.toFixed(4),
+    milkU:  +mU.toFixed(4)
+  };
+}
+
 window._saveEntry = function(iso){
   const dt = new Date(iso + 'T00:00:00');
   const rates = getMonthRates(dt.getFullYear(), dt.getMonth());
@@ -1074,9 +1150,9 @@ window._saveEntry = function(iso){
     milkP:  c.mpP_g / 1000,
     milkU:  c.mpU_g / 1000
   };
-  applyStockDelta(ded, -1);
   entryObj.ded = ded;
   state.entries[iso] = entryObj;
+  recalcAllStock(state);
   saveState();
   showKitchenSlip(iso, entryObj, c);
 };
@@ -1087,6 +1163,7 @@ window._deleteEntry = function(iso){
     applyStockDelta(state.entries[iso].ded, +1);
   }
   delete state.entries[iso];
+  recalcAllStock(state);
   saveState();
   showToast('एंट्री हटा दी गई');
   window._go('register');
@@ -1350,10 +1427,10 @@ window._saveBulkEntry = function(){
       milkP:  c.mpP_g / 1000,
       milkU:  c.mpU_g / 1000
     };
-    applyStockDelta(ded, -1);
     entryObj.ded = ded;
     state.entries[iso] = entryObj;
   }
+  recalcAllStock(state);
   saveState();
   showToast(`${info.toFill.length} कार्य-दिवसों की बल्क एंट्री सेव हो गई ✓`);
   window._go('register');
@@ -1475,6 +1552,7 @@ const TXN_TYPES = [
 function renderStock(){
   const st = state.stock;
   const ob = state.openingBalance;
+  const sum = calcMonthSummary(activeYear, activeMonth);
   const hasP = state.school.classes !== 'u';
   const hasU = state.school.classes !== 'p';
   return `
@@ -1502,9 +1580,12 @@ function renderStock(){
         ${hasU?`<div class="row-between" style="padding:6px 0;"><span>उ.प्रा. (6-8)</span><span class="bold">${f3(st.riceU)} kg</span></div>`:''}
       </div>
       <div class="card">
-        <div class="bold" style="color:var(--blue-dark);margin-bottom:6px;">🥛 दूध पाउडर (वर्तमान शेष)</div>
-        ${hasP?`<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);"><span>प्रा. (1-5)</span><span class="bold">${f3(st.milkP)} kg</span></div>`:''}
-        ${hasU?`<div class="row-between" style="padding:6px 0;"><span>उ.प्रा. (6-8)</span><span class="bold">${f3(st.milkU)} kg</span></div>`:''}
+        <div class="row-between" style="margin-bottom:6px;">
+          <div class="bold" style="color:var(--blue-dark);">🥛 दूध पाउडर (वर्तमान शेष)</div>
+          <span class="badge badge-pink">${MONTHS_HI[activeMonth]} खर्च: ${f3(sum.mpTot_kg)} kg</span>
+        </div>
+        ${hasP?`<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);"><span>प्रा. (1-5) <span class="small muted">(माह खर्च: ${f3(sum.mpP_kg)} kg)</span></span><span class="bold">${f3(st.milkP)} kg</span></div>`:''}
+        ${hasU?`<div class="row-between" style="padding:6px 0;"><span>उ.प्रा. (6-8) <span class="small muted">(माह खर्च: ${f3(sum.mpU_kg)} kg)</span></span><span class="bold">${f3(st.milkU)} kg</span></div>`:''}
       </div>
 
       <button class="btn btn-primary" onclick="window._setStockTab('txn',true)">＋ स्टॉक मैनेजमेंट (प्राप्ति / उधार / 1 अप्रैल)</button>
@@ -1633,6 +1714,7 @@ window._saveOpeningBalance = function(){
   state.stock.milkP  = +(num(state.stock.milkP)  + (nw.milkP  - num(old.milkP))).toFixed(4);
   state.stock.milkU  = +(num(state.stock.milkU)  + (nw.milkU  - num(old.milkU))).toFixed(4);
   state.openingBalance = nw;
+  recalcAllStock(state);
   saveState();
   showToast('1 अप्रैल प्रारंभिक शेष सहेजा गया ✓');
   window._go('stock');
@@ -1675,13 +1757,14 @@ window._saveStockTxn = function(){
       state.stockTxns.push({id:'tx_'+Date.now(), date, type, party, ...delta});
     }
     editStockTxnId = null;
+    recalcAllStock(state);
     saveState();
     showToast('स्टॉक लेनदेन अपडेट हो गया ✓');
     window._go('stock');
     return;
   }
-  applyStockDelta(delta, +1);
   state.stockTxns.push({id:'tx_'+Date.now(), date, type, party, ...delta});
+  recalcAllStock(state);
   saveState();
   showToast('स्टॉक अपडेट हो गया ✓');
   window._go('stock');
@@ -1691,8 +1774,8 @@ window._delStockTxn = function(id){
   if(!confirm('यह स्टॉक लेनदेन हटाएँ?')) return;
   const idx = state.stockTxns.findIndex(x=>x.id===id);
   if(idx >= 0){
-    applyStockDelta(state.stockTxns[idx], -1);
     state.stockTxns.splice(idx,1);
+    recalcAllStock(state);
     saveState();
     render();
   }
@@ -2109,6 +2192,7 @@ window._editRate = function(key, label, unit){
   const n = parseFloat(val);
   if(isNaN(n) || n < 0){ showToast('सही संख्या दर्ज करें'); return; }
   state.rates[key] = n;
+  recalcAllStock(state);
   saveState(); showToast('दर अपडेट हो गई ✓'); render();
 };
 window._toggleWeekly = function(d){
@@ -2119,6 +2203,7 @@ window._resetRates = function(){
   if(!confirm('सभी दरें व साप्ताहिक अनाज डिफ़ॉल्ट सरकारी मानकों पर रीसेट करें?')) return;
   state.rates = {...DEFAULT_RATES};
   state.weeklyGrain = {...DEFAULT_WEEKLY};
+  recalcAllStock(state);
   saveState(); showToast('डिफ़ॉल्ट दरें लागू हो गईं ✓'); render();
 };
 
@@ -2527,9 +2612,25 @@ function buildCBEOPrintHTML(){
     else if(mv > 0) othIn += mv;
     else if(mv < 0) othOut += Math.abs(mv);
   }
-  const closingMilk = num(state.stock.milkP) + num(state.stock.milkU);
-  const totalAvail = closingMilk + sum.mpTot_kg;
-  const openingMilk = Math.max(0, totalAvail - supIn - othIn + othOut);
+  const fyStartYr = activeMonth >= 3 ? activeYear : activeYear - 1;
+  const fyStart = `${fyStartYr}-04-01`;
+  let priorRec = 0, priorExp = 0;
+  for(const t of state.stockTxns){
+    if(t.date >= fyStart && t.date < curMonthStart){
+      priorRec += num(t.milkP) + num(t.milkU);
+    }
+  }
+  for(const [d, e] of Object.entries(state.entries)){
+    if(d >= fyStart && d < curMonthStart && e.cooked){
+      const dtE = new Date(d + 'T00:00:00');
+      const cE = calcEntryMaterials(e, getMonthRates(dtE.getFullYear(), dtE.getMonth()));
+      priorExp += cE.mpTot_g / 1000;
+    }
+  }
+  const openApr = num(state.openingBalance.milkP) + num(state.openingBalance.milkU);
+  const openingMilk = Math.max(0, openApr + priorRec - priorExp);
+  const totalAvail = openingMilk + supIn + othIn - othOut;
+  const closingMilk = totalAvail - sum.mpTot_kg;
 
   return `
   <div class="a4-page" style="font-size:12.5px;line-height:1.55;padding:11mm 10mm;">
