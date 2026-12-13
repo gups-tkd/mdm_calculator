@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdm-calculator-v22';
+const CACHE_NAME = 'mdm-calculator-v24';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
