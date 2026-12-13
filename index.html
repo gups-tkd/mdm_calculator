@@ -337,6 +337,7 @@ let activeYear = todayObj.getFullYear();
 let activeMonth = todayObj.getMonth(); // 0..11
 let entryDateStr = toISODate(todayObj);
 let stockTab = 'txn'; // 'txn' | 'opening'
+let editStockTxnId = null;
 
 function saveState(){
   try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
@@ -407,11 +408,29 @@ function getMonthRates(y, m){
   return state.rates;
 }
 
+function getTotalSchoolEnrollment(){
+  const hasP = state.school.classes !== 'u';
+  const hasU = state.school.classes !== 'p';
+  return (hasP ? num(state.school.enrollP) : 0) + (hasU ? num(state.school.enrollU) : 0);
+}
+
+function calcAutoCCHCount(totalEnroll){
+  const n = Math.max(0, Math.floor(num(totalEnroll)));
+  if(n <= 0) return 0;
+  if(n <= 50) return 1;
+  if(n <= 150) return 2;
+  if(n <= 400) return 3;
+  return 3 + Math.ceil((n - 400) / 150);
+}
+
 function getMonthMeta(y, m){
   const mk = monthKey(y, m);
+  const totEn = getTotalSchoolEnrollment();
+  const autoCCH = totEn > 0 ? calcAutoCCHCount(totEn) : state.cooks.defaultCount;
   if(!state.monthlyMeta[mk]){
     state.monthlyMeta[mk] = {
-      cookCount: state.cooks.defaultCount,
+      cookCount: autoCCH,
+      cookCountManual: false,
       cookRate: state.cooks.defaultRate,
       scP: 0, stP: 0, scU: 0, stU: 0,
       bankPrevBal: 0, bankPrevManual: false, bankRecAmt: 0,
@@ -430,7 +449,11 @@ function getMonthMeta(y, m){
       otherExp3Name: 'अन्य देय व्यय 3', otherExp3Amt: ''
     };
   }
-  return state.monthlyMeta[mk];
+  const meta = state.monthlyMeta[mk];
+  if(!meta.locked && !meta.cookCountManual && totEn > 0){
+    meta.cookCount = autoCCH;
+  }
+  return meta;
 }
 
 function calcEntryMaterials(e, rates){
@@ -622,7 +645,20 @@ window._go = function(r, param){
 
 window._setStockTab = function(tab, goManage){
   stockTab = tab;
-  if(goManage) route = 'stockManage';
+  if(goManage){
+    editStockTxnId = null;
+    route = 'stockManage';
+  }
+  window.scrollTo(0,0);
+  render();
+};
+
+window._editStockTxn = function(id){
+  const t = state.stockTxns.find(x => x.id === id);
+  if(!t) return;
+  editStockTxnId = id;
+  stockTab = 'txn';
+  route = 'stockManage';
   window.scrollTo(0,0);
   render();
 };
@@ -747,6 +783,14 @@ window._saveSetupStep = function(step){
     const eu = document.getElementById('s_enU');
     if(ep) state.school.enrollP = Math.max(0, parseInt(ep.value)||0);
     if(eu) state.school.enrollU = Math.max(0, parseInt(eu.value)||0);
+    const totEn = getTotalSchoolEnrollment();
+    if(totEn > 0){
+      const autoCCH = calcAutoCCHCount(totEn);
+      state.cooks.defaultCount = autoCCH;
+      Object.values(state.monthlyMeta).forEach(m => {
+        if(m && !m.locked && !m.cookCountManual) m.cookCount = autoCCH;
+      });
+    }
     saveState(); setupStep = 3; render();
   } else {
     state.school.bankName = (document.getElementById('s_bank').value||'').trim();
@@ -1476,7 +1520,10 @@ function renderStock(){
               <div class="small muted">${fmtDateIN(t.date)}${t.party?' • '+esc(t.party):''}</div>
               <div class="small">गेहूं: ${(num(t.wheatP)+num(t.wheatU)).toFixed(2)} | चावल: ${(num(t.riceP)+num(t.riceU)).toFixed(2)} | दूध: ${(num(t.milkP)+num(t.milkU)).toFixed(2)} kg</div>
             </div>
-            <button class="btn btn-danger btn-sm" onclick="window._delStockTxn('${t.id}')">✕</button>
+            <div class="row" style="gap:6px;flex-shrink:0;">
+              <button class="btn btn-soft btn-sm" onclick="window._editStockTxn('${t.id}')">✏️</button>
+              <button class="btn btn-danger btn-sm" onclick="window._delStockTxn('${t.id}')">✕</button>
+            </div>
           </div>`;
         }).join('')}
       </div>`:''}
@@ -1487,18 +1534,30 @@ function renderStock(){
 function renderStockManage(){
   const ob = state.openingBalance;
   const todayISO = toISODate(new Date());
+  const et = editStockTxnId ? state.stockTxns.find(x => x.id === editStockTxnId) : null;
+  const etType = et ? et.type : 'supplier_in';
+  const etSwapDir = (et && et.type === 'internal_swap' && (num(et.wheatP) < 0 || num(et.riceP) < 0 || num(et.milkP) < 0)) ? 'p2u' : 'u2p';
+  const absOrEmpty = v => Math.abs(num(v)) > 0 ? Math.abs(num(v)) : '';
+  const etWP = et ? (etType==='internal_swap' ? (etSwapDir==='p2u' ? absOrEmpty(et.wheatP) : '') : absOrEmpty(et.wheatP)) : '';
+  const etWU = et ? (etType==='internal_swap' ? (etSwapDir==='u2p' ? absOrEmpty(et.wheatU) : '') : absOrEmpty(et.wheatU)) : '';
+  const etRP = et ? (etType==='internal_swap' ? (etSwapDir==='p2u' ? absOrEmpty(et.riceP)  : '') : absOrEmpty(et.riceP))  : '';
+  const etRU = et ? (etType==='internal_swap' ? (etSwapDir==='u2p' ? absOrEmpty(et.riceU)  : '') : absOrEmpty(et.riceU))  : '';
+  const etMP = et ? (etType==='internal_swap' ? (etSwapDir==='p2u' ? absOrEmpty(et.milkP)  : '') : absOrEmpty(et.milkP))  : '';
+  const etMU = et ? (etType==='internal_swap' ? (etSwapDir==='u2p' ? absOrEmpty(et.milkU)  : '') : absOrEmpty(et.milkU))  : '';
+
   return `
     <div class="topbar">
       <div class="topbar-left">
-        <button class="icon-btn" onclick="window._go('stock')">←</button>
-        <div class="topbar-title">स्टॉक मैनेजमेंट</div>
+        <button class="icon-btn" onclick="editStockTxnId=null;window._go('stock')">←</button>
+        <div class="topbar-title">${et ? 'स्टॉक लेनदेन एडिट करें' : 'स्टॉक मैनेजमेंट'}</div>
       </div>
     </div>
     <div class="page">
+      ${!et ? `
       <div class="grid2" style="margin-bottom:12px;">
         <button class="btn ${stockTab==='txn'?'btn-primary':'btn-outline'} btn-sm" style="width:100%;" onclick="window._setStockTab('txn',false)">📦 नया लेनदेन</button>
         <button class="btn ${stockTab==='opening'?'btn-primary':'btn-outline'} btn-sm" style="width:100%;" onclick="window._setStockTab('opening',false)">📅 1 अप्रैल शेष</button>
-      </div>
+      </div>` : ''}
 
       ${stockTab==='opening' ? `
         <div class="card">
@@ -1522,32 +1581,33 @@ function renderStockManage(){
         </div>
       ` : `
         <div class="card">
-          <div class="field"><label>दिनांक</label><input type="date" class="input" id="st_date" value="${todayISO}"></div>
+          <div class="field"><label>दिनांक</label><input type="date" class="input" id="st_date" value="${et ? esc(et.date) : todayISO}"></div>
           <div class="field"><label>लेनदेन का प्रकार</label>
             <select class="input" id="st_type" onchange="document.getElementById('swap_dir_wrap').style.display=this.value==='internal_swap'?'block':'none'">
-              ${TXN_TYPES.map(t=>`<option value="${t.id}">${esc(t.label)}</option>`).join('')}
+              ${TXN_TYPES.map(t=>`<option value="${t.id}" ${etType===t.id?'selected':''}>${esc(t.label)}</option>`).join('')}
             </select>
           </div>
-          <div class="field" id="swap_dir_wrap" style="display:none;"><label>स्थानांतरण दिशा</label>
+          <div class="field" id="swap_dir_wrap" style="display:${etType==='internal_swap'?'block':'none'};"><label>स्थानांतरण दिशा</label>
             <select class="input" id="st_swapDir">
-              <option value="p2u">कक्षा 1-5 से → कक्षा 6-8 में भेजें</option>
-              <option value="u2p">कक्षा 6-8 से → कक्षा 1-5 में भेजें</option>
+              <option value="p2u" ${etSwapDir==='p2u'?'selected':''}>कक्षा 1-5 से → कक्षा 6-8 में भेजें</option>
+              <option value="u2p" ${etSwapDir==='u2p'?'selected':''}>कक्षा 6-8 से → कक्षा 1-5 में भेजें</option>
             </select>
           </div>
-          <div class="field"><label>पार्टी / विद्यालय / डीलर का नाम (वैकल्पिक)</label><input class="input" id="st_party" placeholder="जैसे: राशन डीलर / सप्लायर"></div>
+          <div class="field"><label>पार्टी / विद्यालय / डीलर का नाम (वैकल्पिक)</label><input class="input" id="st_party" value="${et ? esc(et.party||'') : ''}" placeholder="जैसे: राशन डीलर / सप्लायर"></div>
           <div class="grid2">
-            <div class="field"><label>गेहूं 1-5 (kg)</label><input type="number" step="0.001" class="input" id="st_wP" placeholder="0.000"></div>
-            <div class="field"><label>गेहूं 6-8 (kg)</label><input type="number" step="0.001" class="input" id="st_wU" placeholder="0.000"></div>
+            <div class="field"><label>गेहूं 1-5 (kg)</label><input type="number" step="0.001" class="input" id="st_wP" value="${etWP}" placeholder="0.000"></div>
+            <div class="field"><label>गेहूं 6-8 (kg)</label><input type="number" step="0.001" class="input" id="st_wU" value="${etWU}" placeholder="0.000"></div>
           </div>
           <div class="grid2">
-            <div class="field"><label>चावल 1-5 (kg)</label><input type="number" step="0.001" class="input" id="st_rP" placeholder="0.000"></div>
-            <div class="field"><label>चावल 6-8 (kg)</label><input type="number" step="0.001" class="input" id="st_rU" placeholder="0.000"></div>
+            <div class="field"><label>चावल 1-5 (kg)</label><input type="number" step="0.001" class="input" id="st_rP" value="${etRP}" placeholder="0.000"></div>
+            <div class="field"><label>चावल 6-8 (kg)</label><input type="number" step="0.001" class="input" id="st_rU" value="${etRU}" placeholder="0.000"></div>
           </div>
           <div class="grid2">
-            <div class="field"><label>दूध पाउडर 1-5 (kg)</label><input type="number" step="0.001" class="input" id="st_mP" placeholder="0.000"></div>
-            <div class="field"><label>दूध पाउडर 6-8 (kg)</label><input type="number" step="0.001" class="input" id="st_mU" placeholder="0.000"></div>
+            <div class="field"><label>दूध पाउडर 1-5 (kg)</label><input type="number" step="0.001" class="input" id="st_mP" value="${etMP}" placeholder="0.000"></div>
+            <div class="field"><label>दूध पाउडर 6-8 (kg)</label><input type="number" step="0.001" class="input" id="st_mU" value="${etMU}" placeholder="0.000"></div>
           </div>
-          <button class="btn btn-primary" onclick="window._saveStockTxn()">✓ स्टॉक सेव करें</button>
+          <button class="btn btn-primary" onclick="window._saveStockTxn()">${et ? '✓ बदलाव अपडेट करें' : '✓ स्टॉक सेव करें'}</button>
+          ${et ? `<button class="btn btn-outline" style="margin-top:8px;" onclick="editStockTxnId=null;window._go('stock')">रद्द करें</button>` : ''}
         </div>
       `}
     </div>`;
@@ -1603,6 +1663,22 @@ window._saveStockTxn = function(){
     const meta = TXN_TYPES.find(x=>x.id===type);
     const s = meta ? meta.sign : 1;
     delta = {wheatP:s*wP, wheatU:s*wU, riceP:s*rP, riceU:s*rU, milkP:s*mP, milkU:s*mU};
+  }
+  if(editStockTxnId){
+    const idx = state.stockTxns.findIndex(x => x.id === editStockTxnId);
+    if(idx >= 0){
+      applyStockDelta(state.stockTxns[idx], -1);
+      applyStockDelta(delta, +1);
+      state.stockTxns[idx] = {id: editStockTxnId, date, type, party, ...delta};
+    } else {
+      applyStockDelta(delta, +1);
+      state.stockTxns.push({id:'tx_'+Date.now(), date, type, party, ...delta});
+    }
+    editStockTxnId = null;
+    saveState();
+    showToast('स्टॉक लेनदेन अपडेट हो गया ✓');
+    window._go('stock');
+    return;
   }
   applyStockDelta(delta, +1);
   state.stockTxns.push({id:'tx_'+Date.now(), date, type, party, ...delta});
@@ -1810,10 +1886,18 @@ function renderBill(){
 
       <div class="card">
         <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">कुक-कम-हेल्पर व अन्य व्यय</div>
+        ${(()=>{
+          const totEn = getTotalSchoolEnrollment();
+          const autoCCH = totEn > 0 ? calcAutoCCHCount(totEn) : state.cooks.defaultCount;
+          return `
         <div class="grid2">
-          <div class="field"><label>हेल्पर संख्या</label><input type="number" class="input" value="${meta.cookCount}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','cookCount',this.value)"></div>
+          <div class="field">
+            <label>हेल्पर (CCH) संख्या ${meta.cookCountManual ? `<span style="color:var(--pink);">(मैनुअल)</span>` : `<span style="color:var(--ok);">(ऑटो: ${totEn} छात्र)</span>`} ${meta.cookCountManual && !meta.locked ? `<a href="javascript:void(0)" onclick="window._resetAutoCCH('${mk}')" style="color:var(--blue);font-size:11px;margin-left:4px;">🔄 ऑटो (${autoCCH})</a>` : ''}</label>
+            <input type="number" class="input" value="${meta.cookCount}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','cookCount',this.value)">
+          </div>
           <div class="field"><label>मानदेय (₹/माह)</label><input type="number" class="input" value="${meta.cookRate}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','cookRate',this.value)"></div>
-        </div>
+        </div>`;
+        })()}
         <div class="grid2">
           <div class="field" style="margin-bottom:0;"><label>दूध गर्म मानदेय (₹)</label><input type="number" class="input" value="${meta.milkHon}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','milkHon',this.value)"></div>
           <div class="field" style="margin-bottom:0;"><label>ईंधन व्यय (₹)</label><input type="number" class="input" value="${meta.fuelExp}" ${meta.locked?'disabled':''} onchange="window._updMonthMeta('${mk}','fuelExp',this.value)"></div>
@@ -1904,8 +1988,24 @@ function renderBill(){
 window._updMonthMeta = function(mk, key, val){
   const m = state.monthlyMeta[mk];
   if(!m || m.locked) return;
-  m[key] = num(val);
+  if(key === 'cookCount'){
+    m.cookCount = Math.max(0, parseInt(val) || 0);
+    m.cookCountManual = true;
+  } else {
+    m[key] = num(val);
+  }
   saveState();
+  render();
+};
+
+window._resetAutoCCH = function(mk){
+  const m = state.monthlyMeta[mk];
+  if(!m || m.locked) return;
+  m.cookCountManual = false;
+  const totEn = getTotalSchoolEnrollment();
+  m.cookCount = totEn > 0 ? calcAutoCCHCount(totEn) : state.cooks.defaultCount;
+  saveState();
+  showToast('CCH संख्या नामांकन अनुसार ऑटो-सिंक हो गई ✓');
   render();
 };
 
@@ -2023,6 +2123,8 @@ window._resetRates = function(){
 };
 
 function renderCooks(){
+  const totEn = getTotalSchoolEnrollment();
+  const autoCCH = totEn > 0 ? calcAutoCCHCount(totEn) : state.cooks.defaultCount;
   return `
     <div class="topbar">
       <div class="topbar-left">
@@ -2031,10 +2133,17 @@ function renderCooks(){
       </div>
     </div>
     <div class="page">
+      <div class="soft-card small">
+        <div class="row-between" style="margin-bottom:4px;">
+          <span class="bold" style="color:var(--blue-dark);">📊 नामांकन अनुसार ऑटो CCH नियम:</span>
+          <span class="badge badge-ok">कुल छात्र: ${totEn} → CCH: ${autoCCH}</span>
+        </div>
+        <div>1–50 तक: <b>1</b> • 51–150 तक: <b>2</b> • 151–400 तक: <b>3</b> • 400+: <b>3 + हर 150 बच्चों पर 1 अतिरिक्त</b></div>
+      </div>
       <div class="card">
         <div class="bold" style="margin-bottom:8px;color:var(--blue-dark);">स्कूल के डिफ़ॉल्ट (नए माह के बिल में लगेंगे)</div>
         <div class="grid2">
-          <div class="field"><label>संख्या</label><input type="number" id="ck_cnt" class="input" value="${state.cooks.defaultCount}"></div>
+          <div class="field"><label>संख्या (ऑटो: ${autoCCH})</label><input type="number" id="ck_cnt" class="input" value="${totEn>0?autoCCH:state.cooks.defaultCount}"></div>
           <div class="field"><label>मानदेय (₹/माह)</label><input type="number" id="ck_rate" class="input" value="${state.cooks.defaultRate}"></div>
         </div>
         <button class="btn btn-primary" onclick="window._saveCookDefaults()">✓ सहेजें</button>
@@ -2728,11 +2837,12 @@ function buildADCFPrintHTML(){
     [startYr, 9, 'Oct'], [startYr, 10, 'Nov'], [startYr, 11, 'Dec'],
     [startYr+1, 0, 'Jan'], [startYr+1, 1, 'Feb'], [startYr+1, 2, 'Mar']
   ];
-  let yrDays=0, yrMP=0, yrMU=0, yrWheat=0, yrRice=0, yrConv=0, yrSugar=0, yrMilkHon=0, yrCook=0, yrTotal=0;
+  let yrDays=0, yrMP=0, yrMU=0, yrWheat=0, yrRice=0, yrMilkPow=0, yrConv=0, yrSugar=0, yrMilkHon=0, yrCook=0, yrTotal=0;
   const mRows = fyMonths.map(([y, m, lbl])=>{
     const ms = calcMonthSummary(y, m);
     const w = ms.wheatP + ms.wheatU;
     const r = ms.riceP + ms.riceU;
+    const mp = ms.mpTot_kg;
     const conv = ms.costP + ms.costU;
     const sugar = ms.sugarCostP + ms.sugarCostU;
     const milkHon = ms.milkHonAmt;
@@ -2740,8 +2850,8 @@ function buildADCFPrintHTML(){
     const rowTot = conv + sugar + milkHon + cch;
     const totM = ms.sumMP + ms.sumMU;
     yrDays += ms.mealDays; yrMP += ms.sumMP; yrMU += ms.sumMU;
-    yrWheat += w; yrRice += r; yrConv += conv; yrSugar += sugar; yrMilkHon += milkHon; yrCook += cch; yrTotal += rowTot;
-    return `<tr><td>${lbl}</td><td>${ms.mealDays}</td><td>${ms.sumMP}</td><td>${ms.sumMU}</td><td>${totM}</td><td>${f3(w)}</td><td>${f3(r)}</td><td>${f2(conv)}</td><td>${sugar.toFixed(0)}</td><td>${milkHon.toFixed(0)}</td><td>${cch.toFixed(0)}</td><td class="bold">${rowTot.toFixed(0)}</td></tr>`;
+    yrWheat += w; yrRice += r; yrMilkPow += mp; yrConv += conv; yrSugar += sugar; yrMilkHon += milkHon; yrCook += cch; yrTotal += rowTot;
+    return `<tr><td>${lbl}</td><td>${ms.mealDays}</td><td>${ms.sumMP}</td><td>${ms.sumMU}</td><td>${totM}</td><td>${f3(w)}</td><td>${f3(r)}</td><td>${f3(mp)}</td><td>${f2(conv)}</td><td>${sugar.toFixed(0)}</td><td>${milkHon.toFixed(0)}</td><td>${cch.toFixed(0)}</td><td class="bold">${rowTot.toFixed(0)}</td></tr>`;
   }).join('');
 
   return `
@@ -2844,11 +2954,11 @@ function buildADCFPrintHTML(){
 
     <div class="a4-sec">
       <div class="bold" style="margin-bottom:2px;color:#1e3a8a;">Annual Monthly MDM Summary (Auto-Sync: April to March - Session ${esc(fy)})</div>
-      <table class="a4-table compact" style="font-size:8.8px;">
-        <thead><tr><th>Month</th><th>Days</th><th>Meals 1-5</th><th>Meals 6-8</th><th>Total Meals</th><th>Wheat (kg)</th><th>Rice (kg)</th><th>Conv. Cost (₹)</th><th>Sugar Cost (₹)</th><th>Milk Hon. (₹)</th><th>CCH Cost (₹)</th><th>Total (₹)</th></tr></thead>
+      <table class="a4-table compact" style="font-size:8.3px;">
+        <thead><tr><th>Month</th><th>Days</th><th>Meals 1-5</th><th>Meals 6-8</th><th>Total Meals</th><th>Wheat (kg)</th><th>Rice (kg)</th><th>Milk Powder (kg)</th><th>Conv. Cost (₹)</th><th>Sugar Cost (₹)</th><th>Milk Hon. (₹)</th><th>CCH Cost (₹)</th><th>Total (₹)</th></tr></thead>
         <tbody>
           ${mRows}
-          <tr style="font-weight:700;background:#f8fafc;"><td>TOTAL</td><td>${yrDays}</td><td>${yrMP}</td><td>${yrMU}</td><td>${yrMP+yrMU}</td><td>${f3(yrWheat)}</td><td>${f3(yrRice)}</td><td>₹${f2(yrConv)}</td><td>₹${yrSugar.toFixed(0)}</td><td>₹${yrMilkHon.toFixed(0)}</td><td>₹${yrCook.toFixed(0)}</td><td>₹${yrTotal.toFixed(0)}</td></tr>
+          <tr style="font-weight:700;background:#f8fafc;"><td>TOTAL</td><td>${yrDays}</td><td>${yrMP}</td><td>${yrMU}</td><td>${yrMP+yrMU}</td><td>${f3(yrWheat)}</td><td>${f3(yrRice)}</td><td>${f3(yrMilkPow)}</td><td>₹${f2(yrConv)}</td><td>₹${yrSugar.toFixed(0)}</td><td>₹${yrMilkHon.toFixed(0)}</td><td>₹${yrCook.toFixed(0)}</td><td>₹${yrTotal.toFixed(0)}</td></tr>
         </tbody>
       </table>
     </div>
