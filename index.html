@@ -3220,6 +3220,22 @@ function buildADCFPrintHTML(){
           <tr style="font-weight:700;background:#f8fafc;"><td>TOTAL</td><td>${yrDays}</td><td>${yrMP}</td><td>${yrMU}</td><td>${yrMP+yrMU}</td><td>${f3(yrWheat)}</td><td>${f3(yrRice)}</td><td>${f3(yrMilkPow)}</td><td>₹${f2(yrConv)}</td><td>₹${yrSugar.toFixed(0)}</td><td>₹${yrMilkHon.toFixed(0)}</td><td>₹${yrCook.toFixed(0)}</td><td>₹${yrTotal.toFixed(0)}</td></tr>
         </tbody>
       </table>
+      ${(()=>{
+        const fyS = `${startYr}-04-01`, fyE = `${startYr+1}-03-31`;
+        let lW = 0, lR = 0, lM = 0;
+        for(const t of (state.stockTxns || [])){
+          if(t.type === 'school_lend' && (!t.date || (t.date >= fyS && t.date <= fyE))){
+            const nt = getNormalizedTxn(t);
+            lW += Math.abs(nt.wheatP) + Math.abs(nt.wheatU);
+            lR += Math.abs(nt.riceP)  + Math.abs(nt.riceU);
+            lM += Math.abs(nt.milkP)  + Math.abs(nt.milkU);
+          }
+        }
+        const wTxt = `${f3(lW)}(kg)`;
+        const rTxt = `${f3(lR)}(kg)`;
+        const mTxt = `${f3(lM)}(kg)`;
+        return `<div style="margin-top:5px;color:#dc2626;font-weight:700;font-size:10px;line-height:1.4;">Note: अन्य विद्यालय को गेहूं दिया <span contenteditable="true" style="min-width:42px;display:inline-block;text-align:center;">${wTxt}</span>, अन्य विद्यालय को चावल दिया <span contenteditable="true" style="min-width:42px;display:inline-block;text-align:center;">${rTxt}</span>, अन्य विद्यालय को दूध दिया <span contenteditable="true" style="min-width:42px;display:inline-block;text-align:center;">${mTxt}</span>,</div>`;
+      })()}
     </div>
 
     <div class="a4-sign">
