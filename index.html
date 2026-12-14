@@ -172,7 +172,7 @@ h2,h3,h4{margin:0 0 8px 0;color:var(--text);}
 .a4-table{width:100%;border-collapse:collapse;margin-bottom:0;}
 .a4-table th,.a4-table td{border:1px solid #222;padding:4.5px 4px;text-align:center;font-size:10.8px;}
 .a4-table.compact th,.a4-table.compact td{padding:3.2px 4px;font-size:10.2px;}
-.uc-p2 .a4-table.compact th,.uc-p2 .a4-table.compact td{padding:2.2px 3.5px;font-size:9.4px;}
+.uc-p2 .a4-table.compact th,.uc-p2 .a4-table.compact td{padding:2px 2.5px;font-size:8.8px;}
 .a4-table.roomy th,.a4-table.roomy td{padding:7px 6px;font-size:12px;}
 .a4-table th{background:#f1f5f9;font-weight:700;}
 .a4-left{text-align:left !important;}
@@ -2485,17 +2485,17 @@ function buildUCPrintHTML(){
   const curMonthEnd = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${String(sum.dim).padStart(2,'0')}`;
 
   function itemStats(field, curExpVal, isMilk){
-    let priorRec = 0, curRec = 0, otherSrc = 0, dealerNet = 0, priorExp = 0;
+    let priorRec = 0, curRec = 0, priorOtherSrc = 0, curOtherSrc = 0, dealerNet = 0, priorExp = 0;
     for(const t of state.stockTxns){
       if(t.date < fyStart || t.date > curMonthEnd) continue;
       const nt = getNormalizedTxn(t);
       const v = num(nt[field]);
       if(t.type === 'supplier_in'){
         if(t.date < curMonthStart) priorRec += v; else curRec += v;
-      } else if(isMilk ? ['dealer_borrow','school_borrow','school_lend','loan_repay','loan_recover','adjust_minus'].includes(t.type) : (t.type === 'dealer_borrow' || t.type === 'loan_repay')){
+      } else if(t.type === 'dealer_borrow' || t.type === 'loan_repay'){
         dealerNet += v;
       } else {
-        otherSrc += v;
+        if(t.date < curMonthStart) priorOtherSrc += v; else curOtherSrc += v;
       }
     }
     for(const [d, e] of Object.entries(state.entries)){
@@ -2505,10 +2505,10 @@ function buildUCPrintHTML(){
     }
     const open = num(ob[field]);
     const curExp = num(curExpVal);
-    const totalAvail = open + priorRec + curRec + otherSrc + dealerNet;
+    const totalAvail = open + priorRec + curRec + priorOtherSrc + curOtherSrc + dealerNet;
     const totalExp = priorExp + curExp;
     const closing = totalAvail - totalExp;
-    return {open, priorRec, curRec, otherSrc, dealerNet, totalAvail, priorExp, curExp, totalExp, closing};
+    return {open, priorRec, curRec, priorOtherSrc, curOtherSrc, dealerNet, totalAvail, priorExp, curExp, totalExp, closing};
   }
   const gWP = itemStats('wheatP', sum.wheatP, false);
   const gRP = itemStats('riceP', sum.riceP, false);
@@ -2643,13 +2643,13 @@ function buildUCPrintHTML(){
       <div class="bold" style="margin-bottom:3px;font-size:11px;">2. खाद्यान्न (मात्रा किलोग्राम में अंकित करें)</div>
       <table class="a4-table compact">
         <thead>
-          <tr><th>कक्षा</th><th>अनाज</th><th>${fyStartLabel} के शेष</th><th>सरकार से ${fyStartLabel} से गत माह तक प्राप्ति</th><th>सरकार से माह के दौरान प्राप्ति</th><th>अन्य स्त्रोत से प्राप्ति</th><th>राशन डीलर से उधार लिया व दिया (+/- में दर्शावे)</th><th>कुल कॉलम संख्या (2+3+4+5+6) का योग</th><th>01.04 से गत माह तक व्यय</th><th>माह के दौरान व्यय</th><th>कुल कॉलम संख्या (8+9) का योग</th><th>माह के अंत में शेष (7-10)</th></tr>
-          <tr style="background:#e2e8f0;"><th>1</th><th></th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th></tr>
+          <tr><th>कक्षा</th><th>अनाज</th><th>${fyStartLabel} के शेष</th><th>सरकार से ${fyStartLabel} से गत माह तक प्राप्ति</th><th>सरकार से माह के दौरान प्राप्ति</th><th>अन्य स्रोत से ${fyStartLabel} से गत माह तक प्राप्त</th><th>अन्य स्रोत से माह के दौरान प्राप्त (+/- में दर्शावे)</th><th>राशन डीलर से उधार लिया व दिया (+/- में दर्शावे)</th><th>कुल कॉलम संख्या (2+3+4+5+6+7) का योग</th><th>01.04 से गत माह तक व्यय</th><th>माह के दौरान व्यय</th><th>कुल कॉलम संख्या (9+10) का योग</th><th>माह के अंत में शेष (8-11)</th></tr>
+          <tr style="background:#e2e8f0;"><th>1</th><th></th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th></tr>
         </thead>
         <tbody>
           ${[['1 से 5','गेहूं',gWP],['1 से 5','चावल',gRP],['6 से 8','गेहूं',gWU],['6 से 8','चावल',gRU],['योग','',gTot]].map(([c,g,d])=>`
           <tr style="${c==='योग'?'font-weight:700;background:#f8fafc;':''}">
-            <td>${c}</td><td>${g}</td><td>${f3(d.open)}</td><td>${f3(d.priorRec)}</td><td>${f3(d.curRec)}</td><td>${f3(d.otherSrc)}</td><td>${f3(d.dealerNet)}</td><td>${f3(d.totalAvail)}</td><td>${f3(d.priorExp)}</td><td>${f3(d.curExp)}</td><td>${f3(d.totalExp)}</td><td class="bold">${f3(d.closing)}</td>
+            <td>${c}</td><td>${g}</td><td>${f3(d.open)}</td><td>${f3(d.priorRec)}</td><td>${f3(d.curRec)}</td><td>${f3(d.priorOtherSrc)}</td><td>${f3(d.curOtherSrc)}</td><td>${f3(d.dealerNet)}</td><td>${f3(d.totalAvail)}</td><td>${f3(d.priorExp)}</td><td>${f3(d.curExp)}</td><td>${f3(d.totalExp)}</td><td class="bold">${f3(d.closing)}</td>
           </tr>`).join('')}
         </tbody>
       </table>
@@ -2659,13 +2659,13 @@ function buildUCPrintHTML(){
       <div class="bold" style="margin-bottom:2px;font-size:10.5px;">2 (अ). दूध पाउडर (मात्रा किलोग्राम में अंकित करें)</div>
       <table class="a4-table compact">
         <thead>
-          <tr><th>कक्षा</th><th>सामग्री</th><th>${fyStartLabel} के शेष</th><th>सरकार से ${fyStartLabel} से गत माह तक प्राप्ति</th><th>सरकार से माह के दौरान प्राप्ति</th><th>अन्य स्त्रोत से प्राप्ति</th><th>अन्य विद्यालय / डीलर से उधार लिया व दिया (+/- में दर्शावे)</th><th>कुल कॉलम संख्या (2+3+4+5+6) का योग</th><th>01.04 से गत माह तक व्यय</th><th>माह के दौरान व्यय</th><th>कुल कॉलम संख्या (8+9) का योग</th><th>माह के अंत में शेष (7-10)</th></tr>
-          <tr style="background:#e2e8f0;"><th>1</th><th></th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th></tr>
+          <tr><th>कक्षा</th><th>सामग्री</th><th>${fyStartLabel} के शेष</th><th>सरकार से ${fyStartLabel} से गत माह तक प्राप्ति</th><th>सरकार से माह के दौरान प्राप्ति</th><th>अन्य स्रोत से ${fyStartLabel} से गत माह तक प्राप्त</th><th>अन्य स्रोत से माह के दौरान प्राप्त (+/- में दर्शावे)</th><th>राशन डीलर से उधार लिया व दिया (+/- में दर्शावे)</th><th>कुल कॉलम संख्या (2+3+4+5+6+7) का योग</th><th>01.04 से गत माह तक व्यय</th><th>माह के दौरान व्यय</th><th>कुल कॉलम संख्या (9+10) का योग</th><th>माह के अंत में शेष (8-11)</th></tr>
+          <tr style="background:#e2e8f0;"><th>1</th><th></th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th></tr>
         </thead>
         <tbody>
           ${[['1 से 5','दूध पाउडर',mPStats],['6 से 8','दूध पाउडर',mUStats],['योग','',mTot]].map(([c,g,d])=>`
           <tr style="${c==='योग'?'font-weight:700;background:#f8fafc;':''}">
-            <td>${c}</td><td>${g}</td><td>${f3(d.open)}</td><td>${f3(d.priorRec)}</td><td>${f3(d.curRec)}</td><td>${f3(d.otherSrc)}</td><td>${f3(d.dealerNet)}</td><td>${f3(d.totalAvail)}</td><td>${f3(d.priorExp)}</td><td>${f3(d.curExp)}</td><td>${f3(d.totalExp)}</td><td class="bold">${f3(d.closing)}</td>
+            <td>${c}</td><td>${g}</td><td>${f3(d.open)}</td><td>${f3(d.priorRec)}</td><td>${f3(d.curRec)}</td><td>${f3(d.priorOtherSrc)}</td><td>${f3(d.curOtherSrc)}</td><td>${f3(d.dealerNet)}</td><td>${f3(d.totalAvail)}</td><td>${f3(d.priorExp)}</td><td>${f3(d.curExp)}</td><td>${f3(d.totalExp)}</td><td class="bold">${f3(d.closing)}</td>
           </tr>`).join('')}
         </tbody>
       </table>
