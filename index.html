@@ -1124,7 +1124,7 @@ function getOpeningFYStart(stObj){
 
 function getNormalizedTxn(t){
   const negTypes = ['school_lend', 'loan_repay', 'adjust_minus'];
-  const posTypes = ['supplier_in', 'dealer_borrow', 'school_borrow', 'loan_recover'];
+  const posTypes = ['supplier_in', 'dealer_borrow', 'school_borrow', 'loan_recover', 'jansahyog_in'];
   const keys = ['wheatP', 'wheatU', 'riceP', 'riceU', 'milkP', 'milkU'];
   const out = {};
   if(negTypes.includes(t.type)){
@@ -1620,6 +1620,7 @@ function renderMonthYearSelects(onChangeFn){
 // ---------------- STOCK & 1 APRIL OPENING BALANCE ----------------
 const TXN_TYPES = [
   {id:'supplier_in', label:'(+) सप्लायर (नियमित राशन प्राप्ति)', sign:1},
+  {id:'jansahyog_in', label:'(+) जनसहयोग से प्राप्त', sign:1},
   {id:'dealer_borrow', label:'(+) राशन दुकान से उधार (अग्रिम राशन)', sign:1},
   {id:'school_borrow', label:'(+) उधार लिया (अन्य विद्यालय से मदद)', sign:1},
   {id:'school_lend', label:'(-) उधार दिया (अन्य विद्यालय को स्टॉक देना)', sign:-1},
@@ -1696,7 +1697,11 @@ function renderStock(){
       ${state.stockTxns.length ? `
       <div class="card" style="margin-top:12px;">
         <div class="bold" style="margin-bottom:8px;">हाल के लेनदेन</div>
-        ${state.stockTxns.slice().reverse().slice(0,12).map(t=>{
+        ${state.stockTxns
+          .map((t, idx) => ({t, idx}))
+          .sort((a, b) => (b.t.date || '').localeCompare(a.t.date || '') || (b.idx - a.idx))
+          .slice(0, 25)
+          .map(({t})=>{
           const meta = TXN_TYPES.find(x=>x.id===t.type) || {label:t.type};
           return `<div class="list-item" style="cursor:default;">
             <div>
@@ -1898,7 +1903,10 @@ function renderUdhar(){
       <button class="pill-btn" onclick="window._setStockTab('txn',true)">＋ नया</button>
     </div>
     <div class="page">
-      ${loans.length ? `<div class="card">${loans.slice().reverse().map(t=>{
+      ${loans.length ? `<div class="card">${loans
+        .map((t, idx) => ({t, idx}))
+        .sort((a, b) => (b.t.date || '').localeCompare(a.t.date || '') || (b.idx - a.idx))
+        .map(({t})=>{
         const meta = TXN_TYPES.find(x=>x.id===t.type)||{label:t.type};
         return `<div class="list-item" style="cursor:default;">
           <div>
@@ -2738,7 +2746,17 @@ function buildUCPrintHTML(){
       2. प्रमाणित किया जाता है कि लगाये गये कुक कम हेल्पर संख्या <b>${sum.meta.cookCount}</b> को माह <b>${mName}</b> तक का भुगतान उनके बैंक खाते में कर दिया गया है।<br>
       3. प्रमाणित किया जाता है कि विद्यालय में खाद्यान्न उपलब्ध नहीं होने पर राशन डीलर से ______ किग्रा गेहूं / चावल उधार लिये गये।<br>
       4. प्रमाणित किया जाता है कि पोषाहार पकाने एवं वितरण व्यवस्था में पूर्ण सावधानी बरती जा रही है।<br>
-      5. माह के दौरान जनसहयोग से खाद्यान्न (यदि जनसहयोग से प्राप्त किया हो तो मात्रा अंकित करें: गेहूं 0 किग्रा, चावल 0 किग्रा)।<br>
+      ${(()=>{
+        let jsW = 0, jsR = 0;
+        for(const t of state.stockTxns){
+          if(t.type === 'jansahyog_in' && t.date >= curMonthStart && t.date <= curMonthEnd){
+            const nt = getNormalizedTxn(t);
+            jsW += num(nt.wheatP) + num(nt.wheatU);
+            jsR += num(nt.riceP)  + num(nt.riceU);
+          }
+        }
+        return `5. माह के दौरान जनसहयोग से खाद्यान्न (यदि जनसहयोग से प्राप्त किया हो तो मात्रा अंकित करें: गेहूं <b>${jsW > 0 ? f3(jsW) : '0'}</b> किग्रा, चावल <b>${jsR > 0 ? f3(jsR) : '0'}</b> किग्रा)।<br>`;
+      })()}
       6. माह के दौरान उत्सव भोज / कृष्ण भोग के रूप में लाभान्वित छात्र / छात्राओं की संख्या — कक्षा 1 से 5: <b>${sum.krishnaMP}</b>, कक्षा 6 से 8: <b>${sum.krishnaMU}</b>।<br>
       <b>नोट :</b> 1. राशन डीलर के अतिरिक्त किसी अन्य से लिया गया खाद्यान्न लौटाने योग्य नहीं होगा। 2. उक्त प्रपत्र के सभी कॉलम की पूर्ति कर प्रतिमाह 5 तारीख तक भिजवाना सुनिश्चित करें। 3. दूध के बिल की प्रति एवं चैक संख्या जिससे भुगतान किया गया है, आवश्यक रूप से संलग्न करें।<br>
       <b>कृष्ण भोग विवरण :</b> ${sum.krishnaDays>0 ? `माह में ${sum.krishnaDays} दिवस कृष्ण भोग आयोजित (प्रा. ${sum.krishnaMP}, उ.प्रा. ${sum.krishnaMU})।` : 'माह में कोई कृष्ण भोग आयोजित नहीं (शून्य)।'} &nbsp;|&nbsp; <b>दूध गर्म करने का मानदेय : ${sum.milkHonAmt} ₹</b>
