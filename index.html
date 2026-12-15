@@ -78,17 +78,21 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield;}
 .app-shell.home-fit .topbar-title{font-size:16.5px;}
 .app-shell.home-fit .icon-btn{width:34px;height:34px;font-size:16px;}
 .app-shell.home-fit .pill-btn{padding:6px 10px;font-size:12px;}
-.home-page{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;padding:8px 11px 6px;gap:6px;overflow-y:auto;overflow-x:hidden;}
-.home-page .hero-card{padding:9px 12px;margin-bottom:0;border-radius:14px;flex-shrink:0;}
-.home-page .hero-amt{font-size:clamp(21px,3.2vh,26px);font-weight:800;margin-top:2px;line-height:1.15;}
-.home-page .card{padding:8px 10px;margin-bottom:0;border-radius:13px;flex-shrink:0;}
-.home-page .table th,.home-page .table td{padding:3.5px 5px;font-size:12.5px;}
-.home-page .soft-card{padding:7px 10px;margin-bottom:0;border-radius:13px;flex-shrink:0;}
-.home-page .shortcut-grid{gap:6px;flex-shrink:0;}
-.home-page .shortcut{padding:6px 4px;gap:3px;border-radius:11px;font-size:11.5px;}
-.home-page .shortcut-ico{width:31px;height:31px;border-radius:9px;font-size:16px;}
-.home-page .rajsims-btn{padding:9px 12px;font-size:13.5px;border-radius:11px;margin-top:0;flex-shrink:0;}
-.home-page .app-footer{padding:1px 0 0;font-size:10.5px;flex-shrink:0;}
+.home-page{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;padding:6px 11px 4px;gap:5px;overflow-y:auto;overflow-x:hidden;}
+.home-page .hero-card{padding:8px 12px;margin-bottom:0;border-radius:13px;flex-shrink:0;}
+.home-page .hero-amt{font-size:clamp(20px,3vh,25px);font-weight:800;margin-top:1px;line-height:1.15;}
+.home-page .card{padding:7px 10px;margin-bottom:0;border-radius:12px;flex-shrink:0;}
+.home-page .table th,.home-page .table td{padding:3px 5px;font-size:12px;}
+.home-page .soft-card{padding:6px 10px;margin-bottom:0;border-radius:12px;flex-shrink:0;}
+.home-page .shortcut-grid{gap:5px;flex-shrink:0;}
+.home-page .shortcut{padding:5px 4px;gap:2.5px;border-radius:10px;font-size:11.5px;}
+.home-page .shortcut-ico{width:29px;height:29px;border-radius:8px;font-size:15px;}
+.home-page .rajsims-btn{padding:8px 12px;font-size:13px;border-radius:11px;margin-top:0;flex-shrink:0;}
+.visitor-bar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;background:var(--blue-soft);border:1px solid var(--border);border-radius:9px;padding:4px 6px;font-size:11px;font-weight:700;color:var(--text);flex-shrink:0;line-height:1.25;}
+.visitor-bar .v-sep{color:var(--muted);font-weight:400;}
+.visitor-bar .v-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#16a34a;margin-right:3px;vertical-align:middle;}
+.visitor-bar b{color:var(--header-bg);font-weight:800;}
+.home-page .app-footer{padding:0;font-size:10px;flex-shrink:0;}
 @media(min-width:1024px) and (hover:hover) and (pointer:fine){.app-shell,.bottom-nav,.modal-sheet{max-width:540px;}}
 .my-picker{display:flex;align-items:center;gap:6px;flex:1;justify-content:center;}.my-select{padding:7px 8px;border:1.5px solid var(--border);border-radius:10px;font-size:14.5px;font-weight:700;color:var(--blue-dark);background:#fff;font-family:inherit;outline:none;width:auto;}
 .topbar{position:sticky;top:0;z-index:40;background:var(--header-bg);color:#fff;padding:13px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:3px solid var(--header-border);box-shadow:0 3px 12px rgba(15,23,42,0.18);}
@@ -223,6 +227,140 @@ h2,h3,h4{margin:0 0 8px 0;color:var(--text);}
 'use strict';
 
 const STORE_KEY = 'mdm_calculator_bluepink_v1';
+
+// ====== लाइव यूज़र गिनती (Online | Today | Visitors | Total Views) + GA4 ======
+const GA_MEASUREMENT_ID = ''; // वैकल्पिक: अपना Google Analytics 4 ID ('G-XXXXXXXXXX') डाल सकते हैं
+const COUNTER_NS = 'gups-tkd-mdm-calculator';
+
+function getISTDateKey(){
+  try{
+    return new Date().toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'});
+  }catch(e){
+    return toISODate(new Date());
+  }
+}
+
+function getCachedStats(){
+  try{
+    const raw = localStorage.getItem('mdm_live_stats_v1');
+    if(raw){
+      const p = JSON.parse(raw);
+      return {
+        online: Math.max(1, parseInt(p.online)||1),
+        today: Math.max(1, parseInt(p.today)||1),
+        visitors: Math.max(1, parseInt(p.visitors)||1),
+        totalViews: Math.max(1, parseInt(p.totalViews)||1)
+      };
+    }
+  }catch(e){}
+  return {online: 1, today: 1, visitors: 1, totalViews: 1};
+}
+
+let liveStats = getCachedStats();
+
+function saveCachedStats(){
+  try{ localStorage.setItem('mdm_live_stats_v1', JSON.stringify(liveStats)); }catch(e){}
+}
+
+function updateVisitorBarDOM(){
+  const elO = document.getElementById('stat_online');
+  const elT = document.getElementById('stat_today');
+  const elV = document.getElementById('stat_visitors');
+  const elW = document.getElementById('stat_views');
+  if(elO) elO.textContent = liveStats.online;
+  if(elT) elT.textContent = liveStats.today;
+  if(elV) elV.textContent = liveStats.visitors;
+  if(elW) elW.textContent = liveStats.totalViews;
+}
+
+async function hitCounterApi(key, increment){
+  const url = `https://api.counterapi.dev/v1/${COUNTER_NS}/${encodeURIComponent(key)}${increment ? '/up' : '/'}`;
+  const resp = await fetch(url, {cache: 'no-store'});
+  if(!resp.ok) throw new Error('counter_err');
+  const data = await resp.json();
+  const val = (typeof data.count === 'number') ? data.count : (typeof data.value === 'number' ? data.value : NaN);
+  if(isNaN(val)) throw new Error('nan');
+  return val;
+}
+
+async function refreshLiveStats(isInitialBoot){
+  const todayKey = getISTDateKey();
+  const bucket = Math.floor(Date.now() / 300000); // 5-minute active window
+
+  const needViewInc = !!isInitialBoot && !window._viewsCounted;
+  if(needViewInc) window._viewsCounted = true;
+
+  let needVisitorInc = false;
+  try{
+    if(!localStorage.getItem('mdm_v_counted_v1')){
+      needVisitorInc = true;
+      localStorage.setItem('mdm_v_counted_v1', '1');
+    }
+  }catch(e){}
+
+  let needTodayInc = false;
+  try{
+    if(localStorage.getItem('mdm_t_counted_v1') !== todayKey){
+      needTodayInc = true;
+      localStorage.setItem('mdm_t_counted_v1', todayKey);
+    }
+  }catch(e){}
+
+  let needOnlineInc = false;
+  try{
+    if(sessionStorage.getItem('mdm_o_bucket_v1') !== String(bucket)){
+      needOnlineInc = true;
+      sessionStorage.setItem('mdm_o_bucket_v1', String(bucket));
+    }
+  }catch(e){}
+
+  if(!navigator.onLine){
+    if(needViewInc) liveStats.totalViews += 1;
+    if(needVisitorInc) liveStats.visitors += 1;
+    if(needTodayInc) liveStats.today += 1;
+    liveStats.online = Math.max(1, liveStats.online);
+    saveCachedStats();
+    updateVisitorBarDOM();
+    return;
+  }
+
+  try{
+    const [oVal, tVal, vVal, wVal] = await Promise.all([
+      hitCounterApi('online-' + bucket, needOnlineInc),
+      hitCounterApi('today-' + todayKey, needTodayInc),
+      hitCounterApi('unique-visitors', needVisitorInc),
+      hitCounterApi('total-views', needViewInc)
+    ]);
+    liveStats.online = Math.max(1, oVal);
+    liveStats.today = Math.max(1, tVal);
+    liveStats.visitors = Math.max(1, vVal);
+    liveStats.totalViews = Math.max(1, wVal);
+    saveCachedStats();
+    updateVisitorBarDOM();
+  }catch(e){
+    if(needViewInc) liveStats.totalViews += 1;
+    if(needVisitorInc) liveStats.visitors += 1;
+    if(needTodayInc) liveStats.today += 1;
+    liveStats.online = Math.max(1, liveStats.online);
+    saveCachedStats();
+    updateVisitorBarDOM();
+  }
+}
+
+function initGoogleAnalytics(){
+  const id = (GA_MEASUREMENT_ID || '').trim();
+  if(!id || window._gaInitialized) return;
+  window._gaInitialized = true;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function(){ window.dataLayer.push(arguments); };
+  window.gtag('js', new Date());
+  window.gtag('config', id, { anonymize_ip: true });
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+  document.head.appendChild(s);
+}
+
 const MONTHS_HI = ['जनवरी','फ़रवरी','मार्च','अप्रैल','मई','जून','जुलाई','अगस्त','सितंबर','अक्टूबर','नवंबर','दिसंबर'];
 const DAYS_HI = ['रविवार','सोमवार','मंगलवार','बुधवार','गुरुवार','शुक्रवार','शनिवार'];
 const DAYS_SHORT = ['रवि','सोम','मंगल','बुध','गुरु','शुक्र','शनि'];
@@ -962,6 +1100,16 @@ function renderHome(){
       <a href="https://sso.rajasthan.gov.in/signin" target="_blank" rel="noopener noreferrer" class="btn btn-primary rajsims-btn" style="text-decoration:none;">
         🌐 Rajsims लॉगिन (SSO पोर्टल) ↗
       </a>
+
+      <div class="visitor-bar" aria-label="Visitor Statistics">
+        <span><span class="v-dot"></span>Online: <b id="stat_online">${liveStats.online}</b></span>
+        <span class="v-sep">|</span>
+        <span>Today: <b id="stat_today">${liveStats.today}</b></span>
+        <span class="v-sep">|</span>
+        <span>Visitors: <b id="stat_visitors">${liveStats.visitors}</b></span>
+        <span class="v-sep">|</span>
+        <span>Total Views: <b id="stat_views">${liveStats.totalViews}</b></span>
+      </div>
     </div>
     ${bottomNavHtml()}`;
 }
@@ -3748,6 +3896,11 @@ document.addEventListener('wheel', function(e){
 }, {passive:true});
 
 render();
+initGoogleAnalytics();
+refreshLiveStats(true);
+setInterval(()=>{
+  if(document.visibilityState === 'visible') refreshLiveStats(false);
+}, 60000);
 })();
 </script>
 <script>
