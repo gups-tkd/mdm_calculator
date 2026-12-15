@@ -325,7 +325,7 @@ function updateVisitorBarDOM(){
 }
 
 async function hitCounterApi(key, increment){
-  const url = `https://api.counterapi.dev/v1/${COUNTER_NS}/${encodeURIComponent(key)}${increment ? '/up' : '/'}`;
+  const url = `https://api.counterapi.dev/v1/${COUNTER_NS}/${encodeURIComponent(key)}${increment ? '/up' : ''}`;
   const resp = await fetch(url, {cache: 'no-store'});
   if(!resp.ok) throw new Error('counter_err');
   const data = await resp.json();
@@ -337,33 +337,50 @@ async function hitCounterApi(key, increment){
 async function refreshLiveStats(isInitialBoot){
   const todayKey = getISTDateKey();
   const bucket = Math.floor(Date.now() / 300000); // 5-minute active window
+  const admin = isAdminMode();
 
-  const needViewInc = !!isInitialBoot && !window._viewsCounted;
-  if(needViewInc) window._viewsCounted = true;
-
+  // एडमिन डिवाइस से कभी भी कोई गिनती नहीं बढ़ेगी (केवल रीड-ओनली रहेगा)
+  // सामान्य यूज़र के फ़ोन से भी प्रतिदिन अधिकतम 1 बार ही View/Today गिनेगा — बार-बार रिफ़्रेश करने पर नहीं बढ़ेगा
   let needVisitorInc = false;
-  try{
-    if(!localStorage.getItem('mdm_v_counted_v1')){
-      needVisitorInc = true;
-      localStorage.setItem('mdm_v_counted_v1', '1');
-    }
-  }catch(e){}
+  if(!admin){
+    try{
+      if(!localStorage.getItem('mdm_v_counted_v2')){
+        needVisitorInc = true;
+        localStorage.setItem('mdm_v_counted_v2', '1');
+      }
+    }catch(e){}
+  }
 
   let needTodayInc = false;
-  try{
-    if(localStorage.getItem('mdm_t_counted_v1') !== todayKey){
-      needTodayInc = true;
-      localStorage.setItem('mdm_t_counted_v1', todayKey);
-    }
-  }catch(e){}
+  if(!admin){
+    try{
+      if(localStorage.getItem('mdm_t_counted_v2') !== todayKey){
+        needTodayInc = true;
+        localStorage.setItem('mdm_t_counted_v2', todayKey);
+      }
+    }catch(e){}
+  }
+
+  let needViewInc = false;
+  if(!admin && isInitialBoot && !window._viewsCounted){
+    window._viewsCounted = true;
+    try{
+      if(localStorage.getItem('mdm_w_counted_v2') !== todayKey){
+        needViewInc = true;
+        localStorage.setItem('mdm_w_counted_v2', todayKey);
+      }
+    }catch(e){}
+  }
 
   let needOnlineInc = false;
-  try{
-    if(sessionStorage.getItem('mdm_o_bucket_v1') !== String(bucket)){
-      needOnlineInc = true;
-      sessionStorage.setItem('mdm_o_bucket_v1', String(bucket));
-    }
-  }catch(e){}
+  if(!admin){
+    try{
+      if(localStorage.getItem('mdm_o_bucket_v2') !== String(bucket)){
+        needOnlineInc = true;
+        localStorage.setItem('mdm_o_bucket_v2', String(bucket));
+      }
+    }catch(e){}
+  }
 
   if(!navigator.onLine){
     if(needViewInc) liveStats.totalViews += 1;
@@ -2451,7 +2468,10 @@ function renderMore(){
       <div class="card" style="border:2px solid var(--header-bg);">
         <div class="row-between" style="margin-bottom:8px;">
           <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े</div>
-          <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11.5px;" onclick="window._setAdminMode(false)">एडमिन व्यू बंद करें</button>
+          <div class="row" style="gap:6px;">
+            <button type="button" class="btn btn-soft btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="refreshLiveStats(false);showToast('आंकड़े रिफ़्रेश हो गए ✓');">🔄</button>
+            <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11.5px;" onclick="window._setAdminMode(false)">बंद करें</button>
+          </div>
         </div>
         <div class="visitor-bar" style="margin-top:4px;">
           <span><span class="v-dot"></span>Online: <b id="stat_online">${liveStats.online}</b></span>
