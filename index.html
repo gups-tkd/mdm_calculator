@@ -293,7 +293,7 @@ function getISTDateKey(){
 
 function getCachedStats(){
   try{
-    const raw = localStorage.getItem('mdm_live_stats_v1');
+    const raw = localStorage.getItem('mdm_live_stats_v2');
     if(raw){
       const p = JSON.parse(raw);
       return {
@@ -310,7 +310,7 @@ function getCachedStats(){
 let liveStats = getCachedStats();
 
 function saveCachedStats(){
-  try{ localStorage.setItem('mdm_live_stats_v1', JSON.stringify(liveStats)); }catch(e){}
+  try{ localStorage.setItem('mdm_live_stats_v2', JSON.stringify(liveStats)); }catch(e){}
 }
 
 function updateVisitorBarDOM(){
@@ -397,12 +397,12 @@ async function refreshLiveStats(isInitialBoot){
       hitCounterApi('online-' + bucket, needOnlineInc),
       hitCounterApi('today-' + todayKey, needTodayInc),
       hitCounterApi('unique-visitors', needVisitorInc),
-      hitCounterApi('total-views', needViewInc)
+      hitCounterApi('total-views-v2', needViewInc)
     ]);
     liveStats.online = Math.max(1, oVal);
     liveStats.today = Math.max(1, tVal);
     liveStats.visitors = Math.max(1, vVal);
-    liveStats.totalViews = Math.max(1, wVal);
+    liveStats.totalViews = Math.max(1, vVal, wVal);
     saveCachedStats();
     updateVisitorBarDOM();
   }catch(e){
