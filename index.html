@@ -175,6 +175,15 @@ h2,h3,h4{margin:0 0 8px 0;color:var(--text);}
 @keyframes slideUp{from{transform:translateY(30px);opacity:.4;}to{transform:translateY(0);opacity:1;}}
 
 .toast{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:600;z-index:120;box-shadow:0 6px 20px rgba(0,0,0,0.25);max-width:90%;text-align:center;}
+.inapp-push{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:480px;background:#ffffff;color:#0f172a;border:1.5px solid #cbd5e1;border-left:5px solid var(--ok);border-radius:16px;padding:12px 14px;z-index:160;box-shadow:0 12px 30px rgba(15,23,42,0.28);display:flex;align-items:flex-start;gap:11px;cursor:pointer;animation:pushSlideDown .25s cubic-bezier(.2,.8,.2,1);}
+.inapp-push-ico{width:34px;height:34px;border-radius:10px;background:#ecfdf5;color:var(--ok);border:1px solid #a7f3d0;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;flex-shrink:0;margin-top:1px;}
+.inapp-push-body{min-width:0;flex:1;}
+.inapp-push-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:2px;}
+.inapp-push-app{font-size:10.5px;font-weight:800;letter-spacing:0.3px;color:var(--ok);text-transform:uppercase;}
+.inapp-push-close{font-size:12px;color:#64748b;font-weight:700;padding:0 4px;}
+.inapp-push-title{font-size:14px;font-weight:800;color:#0f172a;line-height:1.3;}
+.inapp-push-desc{font-size:12.5px;font-weight:600;color:#334155;margin-top:3px;line-height:1.4;word-break:break-word;}
+@keyframes pushSlideDown{from{transform:translate(-50%,-24px);opacity:0;}to{transform:translate(-50%,0);opacity:1;}}
 
 .landing-hero{background:var(--header-bg);color:#fff;border:2.5px solid var(--header-border);border-radius:20px;padding:22px 16px;text-align:center;margin-bottom:14px;}
 .feat-card{background:#fff;border:1.5px solid var(--border);border-radius:14px;padding:13px;margin-bottom:10px;display:flex;gap:12px;align-items:flex-start;}
@@ -221,6 +230,7 @@ h2,h3,h4{margin:0 0 8px 0;color:var(--text);}
 <div id="modal-root"></div>
 <div id="print-root"></div>
 <div id="toast-root"></div>
+<div id="inapp-push-root"></div>
 
 <script>
 (function(){
@@ -947,38 +957,27 @@ window._testReminderNotification = async function(){
   }
 };
 
-const SAVE_SUCCESS_NOTIF_MSG = 'सफलतापूर्व दर्ज कर लिया';
-
-async function triggerSavePushNotification(){
-  const title = 'MDM Calculator';
-  const body = SAVE_SUCCESS_NOTIF_MSG;
-  const opts = {
-    body: body,
-    icon: './icon.png',
-    badge: './icon.png',
-    tag: 'mdm-save-success-' + Date.now(),
-    renotify: true,
-    vibrate: [150, 80, 150],
-    data: { url: './', navigate: false }
-  };
+function showInAppPushNotification(title, details){
   try{
-    if('Notification' in window && Notification.permission === 'default'){
-      await Notification.requestPermission();
-    }
-    if('Notification' in window && Notification.permission === 'granted'){
-      if('serviceWorker' in navigator){
-        const reg = await navigator.serviceWorker.ready;
-        if(reg && typeof reg.showNotification === 'function'){
-          await reg.showNotification(title, opts);
-          return true;
-        }
-      }
-      const n = new Notification(title, opts);
-      n.onclick = function(){ try{ window.focus(); }catch(e){} n.close(); };
-      return true;
-    }
+    const toastRoot = document.getElementById('toast-root');
+    if(toastRoot) toastRoot.innerHTML = '';
+    const root = document.getElementById('inapp-push-root');
+    if(!root) return;
+    root.innerHTML = `
+      <div class="inapp-push" role="status" aria-live="polite" onclick="this.remove()">
+        <div class="inapp-push-ico">✓</div>
+        <div class="inapp-push-body">
+          <div class="inapp-push-head">
+            <span class="inapp-push-app">MDM Calculator • सूचना</span>
+            <span class="inapp-push-close">✕</span>
+          </div>
+          <div class="inapp-push-title">${esc(title)}</div>
+          ${details ? `<div class="inapp-push-desc">${esc(details)}</div>` : ''}
+        </div>
+      </div>`;
+    clearTimeout(window._inappPushT);
+    window._inappPushT = setTimeout(()=>{ if(root) root.innerHTML = ''; }, 4500);
   }catch(e){}
-  return false;
 }
 
 // फ़ोन के मूल कैलेंडर/अलार्म में अगले 90 कार्य-दिवसों (अवकाश व रविवार छोड़कर) का 12:00 PM अलर्ट जोड़ने हेतु .ics फ़ाइल
@@ -1407,7 +1406,9 @@ window._saveSetupStep = function(step){
     state.school.panchayat = (document.getElementById('s_panch').value||'').trim();
     state.school.block = (document.getElementById('s_block').value||'').trim();
     state.school.district = (document.getElementById('s_dist').value||'').trim();
-    saveState(); setupStep = 2; render();
+    saveState();
+    showInAppPushNotification('विद्यालय परिचय एन्ट्री सफलतापूर्वक दर्ज कर ली', `${state.school.name || 'विद्यालय'}${state.school.mdmCode ? ' • MDM कोड: ' + state.school.mdmCode : ''}`);
+    setupStep = 2; render();
   } else if(step === 2){
     const ep = document.getElementById('s_enP');
     const eu = document.getElementById('s_enU');
@@ -1421,7 +1422,9 @@ window._saveSetupStep = function(step){
         if(m && !m.locked && !m.cookCountManual) m.cookCount = autoCCH;
       });
     }
-    saveState(); setupStep = 3; render();
+    saveState();
+    showInAppPushNotification('नामांकन एन्ट्री सफलतापूर्वक दर्ज कर ली', `कक्षा 1-5: ${state.school.enrollP} छात्र • कक्षा 6-8: ${state.school.enrollU} छात्र`);
+    setupStep = 3; render();
   } else {
     state.school.bankName = (document.getElementById('s_bank').value||'').trim();
     state.school.accountNo = (document.getElementById('s_acc').value||'').trim();
@@ -1430,7 +1433,7 @@ window._saveSetupStep = function(step){
     state.school.whatsapp = (document.getElementById('s_wa').value||'').trim();
     state.onboarded = true;
     saveState();
-    showToast('विद्यालय विवरण सहेजा गया ✓');
+    showInAppPushNotification('विद्यालय विवरण एन्ट्री सफलतापूर्वक दर्ज कर ली', `${state.school.name || 'विद्यालय'}${state.school.bankName ? ' • बैंक: ' + state.school.bankName : ''}`);
     window._go('home');
   }
 };
@@ -1817,8 +1820,18 @@ window._saveEntry = function(iso){
   state.entries[iso] = entryObj;
   recalcAllStock(state);
   saveState();
-  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
-  triggerSavePushNotification();
+  const hasP = state.school.classes !== 'u';
+  const hasU = state.school.classes !== 'p';
+  let entryDesc = `दिनांक ${fmtDateIN(iso)}`;
+  if(cooked){
+    const mPart = (hasP && hasU) ? `भोजन: ${c.mP + c.mU} (प्रा. ${c.mP}, उ.प्रा. ${c.mU})` : (hasP ? `भोजन: ${c.mP}` : `भोजन: ${c.mU}`);
+    const lkPart = (hasP && hasU) ? `दूध: ${c.lkP + c.lkU} (प्रा. ${c.lkP}, उ.प्रा. ${c.lkU})` : (hasP ? `दूध: ${c.lkP}` : `दूध: ${c.lkU}`);
+    const kbPart = mealType === 'bhamashah_full' ? ' • कृष्ण भोग (भामाशाह)' : (mealType === 'krishna_mdm_grain' ? ' • कृष्ण भोग (CC ₹0)' : '');
+    entryDesc += ` • ${grain} • ${mPart} • ${lkPart}${kbPart}`;
+  } else {
+    entryDesc += ' • आज भोजन नहीं बना';
+  }
+  showInAppPushNotification('दैनिक एन्ट्री सफलतापूर्वक दर्ज कर ली', entryDesc);
   showKitchenSlip(iso, entryObj, c);
 };
 
@@ -2097,8 +2110,11 @@ window._saveBulkEntry = function(){
   }
   recalcAllStock(state);
   saveState();
-  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
-  triggerSavePushNotification();
+  const gLbl = grainMode === 'auto' ? 'साप्ताहिक मीन्यू' : grainMode;
+  showInAppPushNotification(
+    'बल्क एन्ट्री सफलतापूर्वक दर्ज कर ली',
+    `${fmtDateIN(s)} से ${fmtDateIN(e)} (${info.toFill.length} कार्य-दिवस) • ${gLbl} • भोजन: ${mealP + mealU}, दूध: ${milkP + milkU}`
+  );
   window._go('register');
 };
 
@@ -2413,8 +2429,10 @@ window._saveOpeningBalance = function(){
   state.openingBalance = nw;
   recalcAllStock(state);
   saveState();
-  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
-  triggerSavePushNotification();
+  showInAppPushNotification(
+    '1 अप्रैल शेष एन्ट्री सफलतापूर्वक दर्ज कर ली',
+    `सत्र ${nw.fy} • गेहूं: ${f3(nw.wheatP + nw.wheatU)} kg, चावल: ${f3(nw.riceP + nw.riceU)} kg, दूध: ${f3(nw.milkP + nw.milkU)} kg, राशि: ₹${f2(nw.cashBalance)}`
+  );
   window._go('stock');
 };
 
@@ -2457,16 +2475,32 @@ window._saveStockTxn = function(){
     editStockTxnId = null;
     recalcAllStock(state);
     saveState();
-    showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
-    triggerSavePushNotification();
+    const tMetaUpd = TXN_TYPES.find(x=>x.id===type);
+    const tNameUpd = tMetaUpd ? tMetaUpd.label.replace(/^\([+\-⇄]\)\s*/, '') : type;
+    const itemsUpd = [];
+    if(wP||wU) itemsUpd.push(`गेहूं: ${(wP+wU).toFixed(3)} kg`);
+    if(rP||rU) itemsUpd.push(`चावल: ${(rP+rU).toFixed(3)} kg`);
+    if(mP||mU) itemsUpd.push(`दूध: ${(mP+mU).toFixed(3)} kg`);
+    showInAppPushNotification(
+      'स्टॉक एन्ट्री सफलतापूर्वक दर्ज कर ली',
+      `${tNameUpd} (अपडेट) • ${fmtDateIN(date)}${party ? ' • ' + party : ''} • ${itemsUpd.join(', ')}`
+    );
     window._go('stock');
     return;
   }
   state.stockTxns.push({id:'tx_'+Date.now(), date, type, party, ...delta});
   recalcAllStock(state);
   saveState();
-  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
-  triggerSavePushNotification();
+  const tMetaNew = TXN_TYPES.find(x=>x.id===type);
+  const tNameNew = tMetaNew ? tMetaNew.label.replace(/^\([+\-⇄]\)\s*/, '') : type;
+  const itemsNew = [];
+  if(wP||wU) itemsNew.push(`गेहूं: ${(wP+wU).toFixed(3)} kg`);
+  if(rP||rU) itemsNew.push(`चावल: ${(rP+rU).toFixed(3)} kg`);
+  if(mP||mU) itemsNew.push(`दूध: ${(mP+mU).toFixed(3)} kg`);
+  showInAppPushNotification(
+    'स्टॉक एन्ट्री सफलतापूर्वक दर्ज कर ली',
+    `${tNameNew} • ${fmtDateIN(date)}${party ? ' • ' + party : ''} • ${itemsNew.join(', ')}`
+  );
   window._go('stock');
 };
 
@@ -2567,10 +2601,11 @@ window._quickAddRange = function(){
   const e = document.getElementById('qr_end').value || s;
   const r = (document.getElementById('qr_reason').value||'').trim();
   if(!s || !r){ showToast('कृपया दिनांक व कारण भरें'); return; }
-  state.holidays.push({id:'h_'+Date.now(), start:s, end:e<s?s:e, type:s===e?'holiday':'long', reason:r});
+  const finalEnd = e < s ? s : e;
+  state.holidays.push({id:'h_'+Date.now(), start:s, end:finalEnd, type:s===finalEnd?'holiday':'long', reason:r});
   saveState();
-  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
-  triggerSavePushNotification();
+  const rangeTxt = s === finalEnd ? fmtDateIN(s) : `${fmtDateIN(s)} से ${fmtDateIN(finalEnd)}`;
+  showInAppPushNotification('अवकाश एन्ट्री सफलतापूर्वक दर्ज कर ली', `${r} • दिनांक ${rangeTxt}`);
   render();
 };
 
@@ -2639,8 +2674,9 @@ window._saveHolidayModal = function(editId){
   }
   saveState();
   window._closeModal();
-  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
-  triggerSavePushNotification();
+  const hDateTxt = start === end ? fmtDateIN(start) : `${fmtDateIN(start)} से ${fmtDateIN(end)}`;
+  const hTypeTxt = type === 'no_meal' ? 'भोजन बंद' : (type === 'long' ? 'लंबा अवकाश' : 'छुट्टी');
+  showInAppPushNotification('अवकाश एन्ट्री सफलतापूर्वक दर्ज कर ली', `${reason} • ${hDateTxt} (${hTypeTxt})`);
   render();
 };
 
@@ -2826,7 +2862,7 @@ function renderMore(){
       ${isAdminMode() ? `
       <div class="card" style="border:2px solid var(--header-bg);">
         <div class="row-between" style="margin-bottom:8px;">
-          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v49</span></div>
+          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v50</span></div>
           <div class="row" style="gap:6px;">
             <button type="button" class="btn btn-soft btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="refreshLiveStats(false);showToast('आंकड़े रिफ़्रेश हो गए ✓');">🔄</button>
             <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11.5px;" onclick="window._setAdminMode(false)">बंद करें</button>
@@ -3039,14 +3075,17 @@ function renderCooks(){
 window._saveCookDefaults = function(){
   state.cooks.defaultCount = Math.max(0, parseInt(document.getElementById('ck_cnt').value)||0);
   state.cooks.defaultRate = Math.max(0, num(document.getElementById('ck_rate').value));
-  saveState(); showToast('डिफ़ॉल्ट मानदेय सहेजा गया ✓');
+  saveState();
+  showInAppPushNotification('कुक-कम-हेल्पर एन्ट्री सफलतापूर्वक दर्ज कर ली', `संख्या: ${state.cooks.defaultCount} • मानदेय: ₹${state.cooks.defaultRate}/माह`);
 };
 window._addCook = function(){
   const name = (document.getElementById('ck_name').value||'').trim();
   const category = document.getElementById('ck_cat').value;
   if(!name){ showToast('नाम लिखें'); return; }
   state.cooks.list.push({id:'ck_'+Date.now(), name, category, gender:'F', bpl:'No', paymentMode:'Bank'});
-  saveState(); render();
+  saveState();
+  showInAppPushNotification('कुक-कम-हेल्पर एन्ट्री सफलतापूर्वक दर्ज कर ली', `नाम: ${name} (${category}) • ₹${state.cooks.defaultRate}/माह`);
+  render();
 };
 window._delCook = function(id){
   state.cooks.list = state.cooks.list.filter(c=>c.id!==id);
@@ -3727,7 +3766,7 @@ window._saveADCFEntry = function(fy, openPdf){
   d.location = g('ad_loc'); d.gasNo = g('ad_gas');
   d.kgLand = g('ad_kgl'); d.kgWater = g('ad_kgw');
   saveState();
-  showToast('ADCF डेटा सेव हो गया ✓');
+  showInAppPushNotification('ADCF एन्ट्री सफलतापूर्वक दर्ज कर ली', `सत्र ${fy} • ${d.schoolType} (${d.area})`);
   if(openPdf) window._openPrint('adcf');
 };
 
@@ -4129,7 +4168,12 @@ window._saveKitchenEntry = function(mk, openPdf){
     milkHon:{amt: mhAmt, autoAmt: mhAmt === sum.milkHonAmt}
   };
   saveState();
-  showToast('मासिक रसोई खर्च सेव हो गया ✓');
+  const kfTot =
+    num(meta.kitchenForm.mirch.amt) + num(meta.kitchenForm.haldi.amt) + num(meta.kitchenForm.dhania.amt) +
+    num(meta.kitchenForm.jeera.amt) + num(meta.kitchenForm.namak.amt) + num(meta.kitchenForm.oil.amt) +
+    num(meta.kitchenForm.dal.amt) + num(meta.kitchenForm.sugar.amt) + num(meta.kitchenForm.fruit.amt) +
+    num(meta.kitchenForm.veg.amt) + num(meta.kitchenForm.fuel.amt) + num(meta.kitchenForm.milkHon.amt);
+  showInAppPushNotification('रसोई खर्च एन्ट्री सफलतापूर्वक दर्ज कर ली', `${MONTHS_HI[activeMonth]} ${activeYear} • कुल रसोई खर्च: ₹${f2(kfTot)}`);
   if(openPdf) window._openPrint('kitchen');
 };
 
