@@ -947,6 +947,40 @@ window._testReminderNotification = async function(){
   }
 };
 
+const SAVE_SUCCESS_NOTIF_MSG = 'सफलतापूर्व दर्ज कर लिया';
+
+async function triggerSavePushNotification(){
+  const title = 'MDM Calculator';
+  const body = SAVE_SUCCESS_NOTIF_MSG;
+  const opts = {
+    body: body,
+    icon: './icon.png',
+    badge: './icon.png',
+    tag: 'mdm-save-success-' + Date.now(),
+    renotify: true,
+    vibrate: [150, 80, 150],
+    data: { url: './', navigate: false }
+  };
+  try{
+    if('Notification' in window && Notification.permission === 'default'){
+      await Notification.requestPermission();
+    }
+    if('Notification' in window && Notification.permission === 'granted'){
+      if('serviceWorker' in navigator){
+        const reg = await navigator.serviceWorker.ready;
+        if(reg && typeof reg.showNotification === 'function'){
+          await reg.showNotification(title, opts);
+          return true;
+        }
+      }
+      const n = new Notification(title, opts);
+      n.onclick = function(){ try{ window.focus(); }catch(e){} n.close(); };
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+
 // फ़ोन के मूल कैलेंडर/अलार्म में अगले 90 कार्य-दिवसों (अवकाश व रविवार छोड़कर) का 12:00 PM अलर्ट जोड़ने हेतु .ics फ़ाइल
 window._downloadCalendarReminderICS = function(){
   const now = new Date();
@@ -982,8 +1016,7 @@ window._downloadCalendarReminderICS = function(){
     added++;
   }
   lines.push('END:VCALENDAR');
-  const blob = new Blob([lines.join('
-')], {type: 'text/calendar;charset=utf-8'});
+  const blob = new Blob([lines.join('\r\n')], {type: 'text/calendar;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -1784,6 +1817,8 @@ window._saveEntry = function(iso){
   state.entries[iso] = entryObj;
   recalcAllStock(state);
   saveState();
+  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
+  triggerSavePushNotification();
   showKitchenSlip(iso, entryObj, c);
 };
 
@@ -2062,7 +2097,8 @@ window._saveBulkEntry = function(){
   }
   recalcAllStock(state);
   saveState();
-  showToast(`${info.toFill.length} कार्य-दिवसों की बल्क एंट्री सेव हो गई ✓`);
+  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
+  triggerSavePushNotification();
   window._go('register');
 };
 
@@ -2377,7 +2413,8 @@ window._saveOpeningBalance = function(){
   state.openingBalance = nw;
   recalcAllStock(state);
   saveState();
-  showToast('1 अप्रैल प्रारंभिक शेष सहेजा गया ✓');
+  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
+  triggerSavePushNotification();
   window._go('stock');
 };
 
@@ -2420,14 +2457,16 @@ window._saveStockTxn = function(){
     editStockTxnId = null;
     recalcAllStock(state);
     saveState();
-    showToast('स्टॉक लेनदेन अपडेट हो गया ✓');
+    showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
+    triggerSavePushNotification();
     window._go('stock');
     return;
   }
   state.stockTxns.push({id:'tx_'+Date.now(), date, type, party, ...delta});
   recalcAllStock(state);
   saveState();
-  showToast('स्टॉक अपडेट हो गया ✓');
+  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
+  triggerSavePushNotification();
   window._go('stock');
 };
 
@@ -2529,7 +2568,10 @@ window._quickAddRange = function(){
   const r = (document.getElementById('qr_reason').value||'').trim();
   if(!s || !r){ showToast('कृपया दिनांक व कारण भरें'); return; }
   state.holidays.push({id:'h_'+Date.now(), start:s, end:e<s?s:e, type:s===e?'holiday':'long', reason:r});
-  saveState(); showToast('अवकाश जोड़ा गया ✓'); render();
+  saveState();
+  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
+  triggerSavePushNotification();
+  render();
 };
 
 window._resetDefaultHolidays = function(){
@@ -2595,7 +2637,11 @@ window._saveHolidayModal = function(editId){
   } else {
     state.holidays.push({id:'h_'+Date.now(), start, end:end<start?start:end, type, reason});
   }
-  saveState(); window._closeModal(); showToast('अवकाश सहेजा गया ✓'); render();
+  saveState();
+  window._closeModal();
+  showToast(SAVE_SUCCESS_NOTIF_MSG + ' ✓');
+  triggerSavePushNotification();
+  render();
 };
 
 // ---------------- BILL & REPORTS ----------------
@@ -2780,7 +2826,7 @@ function renderMore(){
       ${isAdminMode() ? `
       <div class="card" style="border:2px solid var(--header-bg);">
         <div class="row-between" style="margin-bottom:8px;">
-          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v48</span></div>
+          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v49</span></div>
           <div class="row" style="gap:6px;">
             <button type="button" class="btn btn-soft btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="refreshLiveStats(false);showToast('आंकड़े रिफ़्रेश हो गए ✓');">🔄</button>
             <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11.5px;" onclick="window._setAdminMode(false)">बंद करें</button>

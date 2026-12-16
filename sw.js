@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdm-calculator-v48';
+const CACHE_NAME = 'mdm-calculator-v49';
 const REMINDER_CACHE_NAME = 'mdm-reminder-meta-v1';
 const REMINDER_STATE_URL = './__mdm_reminder_state__.json';
 
@@ -199,12 +199,16 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || './?open=entry';
+  const notifData = event.notification.data || {};
+  const targetUrl = notifData.url || './?open=entry';
+  const shouldNavigate = notifData.navigate !== false;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
-          client.navigate(targetUrl).catch(() => {});
+          if (shouldNavigate) {
+            client.navigate(targetUrl).catch(() => {});
+          }
           return client.focus();
         }
       }
