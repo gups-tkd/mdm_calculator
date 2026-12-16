@@ -863,7 +863,7 @@ function showInApp12PMReminderModal(todayISO){
     </div>`;
 }
 
-function check12PMReminder(){
+async function check12PMReminder(){
   try{
     if(state.reminder12pm === false) return;
     const now = new Date();
@@ -884,14 +884,20 @@ function check12PMReminder(){
 
     // 12:00 PM या उसके बाद: यदि आज रिमाइंडर नहीं गया है तो भेजें
     if(localStorage.getItem('mdm_12pm_notified_v1') === todayISO) return;
-    localStorage.setItem('mdm_12pm_notified_v1', todayISO);
-    syncReminderToSW();
 
+    let shownAny = false;
     if('Notification' in window && Notification.permission === 'granted'){
-      showSystemReminderNotification(todayISO, REMINDER_MSG_12PM);
+      const ok = await showSystemReminderNotification(todayISO, REMINDER_MSG_12PM);
+      if(ok) shownAny = true;
     }
     if(document.visibilityState === 'visible'){
       showInApp12PMReminderModal(todayISO);
+      shownAny = true;
+    }
+    // तभी मार्क करें जब वास्तव में नोटिफिकेशन या पॉपअप दिखाया गया हो
+    if(shownAny){
+      localStorage.setItem('mdm_12pm_notified_v1', todayISO);
+      syncReminderToSW();
     }
   }catch(e){}
 }
@@ -1493,6 +1499,15 @@ function renderHome(){
           <b>इस माह खर्च (${MONTHS_HI[activeMonth]}):</b> गेहूं ${f3(sum.wheatP+sum.wheatU)} kg • चावल ${f3(sum.riceP+sum.riceU)} kg • दूध <b style="color:var(--pink);">${f3(sum.mpTot_kg)} kg</b>
         </div>
       </div>
+
+      ${(state.reminder12pm !== false && isWorkingDayWithoutEntry(new Date()) && (new Date().getHours() >= 12)) ? `
+      <div class="card row-between" style="background:#fffbeb;border:1.5px solid #f59e0b;cursor:pointer;" onclick="window._go('entry','${todayISO}')">
+        <div style="min-width:0;">
+          <div class="bold" style="font-size:12.5px;color:#b45309;">⏰ 12:00 PM दैनिक रिमाइंडर</div>
+          <div class="small" style="color:#78350f;line-height:1.35;">${esc(REMINDER_MSG_12PM)}</div>
+        </div>
+        <span class="badge badge-warn" style="flex-shrink:0;">दर्ज करें →</span>
+      </div>` : ''}
 
       <div class="soft-card row-between" style="cursor:pointer;" onclick="window._go('register')">
         <div class="row" style="gap:8px;">
@@ -2797,18 +2812,72 @@ function renderBill(){
       </div>
 
       <div class="card">
-        <div class="bold" style="color:var(--blue-dark);margin-bottom:10px;">🖨️ A4 सरकारी प्रपत्र (प्रिंट / PDF)</div>
-        <button class="btn btn-primary" style="margin-bottom:8px;" onclick="window._openPrint('uc')">📄 मासिक उपयोगिता प्रमाण पत्र (UC — 2 पेज A4)</button>
-        <button class="btn btn-pink" style="margin-bottom:8px;" onclick="window._openPrint('cbeo')">🥛 CBEO कार्यालय दूध सूचना (1 पेज A4)</button>
-        <div class="grid2" style="margin-bottom:8px;">
-          <button class="btn btn-soft" onclick="window._go('adcfEntry')">📝 ADCF Entry</button>
-          <button class="btn btn-outline" onclick="window._openPrint('adcf')">📊 ADCF PDF (${esc(fy)})</button>
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:4px;">🖨️ A4 सरकारी प्रपत्र (Entry Form + सभी लिंक्ड शीट्स)</div>
+        <div class="small muted" style="margin-bottom:10px;">मास्टर <b>Entry_Form</b> सहित सभी 9 शीट्स एक ही Excel फ़ाइल (.xlsx) में A4 साइज और लाइव क्रॉस-शीट फ़ॉर्मूला से आपस में लिंक होकर डाउनलोड होती हैं।</div>
+
+        <button type="button" class="btn" style="background:#15803d;color:#fff;border:1.5px solid #166534;box-shadow:0 4px 12px rgba(21,128,61,0.22);margin-bottom:10px;" onclick="window._downloadA4Excel('all')">
+          📊 Entry Form + सभी 9 Sheet एक ही Excel फ़ाइल में (.xlsx)
+        </button>
+
+        <div style="border:1.5px solid var(--header-border);border-radius:12px;padding:9px;margin-bottom:8px;background:var(--grad-soft);">
+          <div class="bold small" style="color:var(--blue-dark);margin-bottom:6px;">0. मास्टर दैनिक एन्ट्री फॉर्म (Entry Form — 1 पेज A4)</div>
+          <div class="grid3">
+            <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="window._openPrint('entryForm')">📝 PDF/प्रिंट</button>
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;border-color:#16a34a;color:#15803d;background:#f0fdf4;" onclick="window._downloadA4Excel('entryForm')">📊 Excel</button>
+            <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="window._downloadCSV('entryForm')">📑 CSV</button>
+          </div>
         </div>
-        <div class="grid2" style="margin-bottom:8px;">
-          <button class="btn btn-blue" onclick="window._go('kitchenEntry')">📝 रसोई खर्च एंट्री</button>
-          <button class="btn btn-outline" onclick="window._openPrint('kitchen')">🍲 रसोई बिल PDF</button>
+
+        <div style="border:1.5px solid var(--border);border-radius:12px;padding:9px;margin-bottom:8px;background:#f8fafc;">
+          <div class="bold small" style="color:var(--blue-dark);margin-bottom:6px;">1. मासिक उपयोगिता प्रमाण पत्र (UC — 2 पेज A4)</div>
+          <div class="grid3">
+            <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="window._openPrint('uc')">📄 PDF/प्रिंट</button>
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;border-color:#16a34a;color:#15803d;background:#f0fdf4;" onclick="window._downloadA4Excel('uc')">📊 Excel</button>
+            <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="window._downloadCSV('uc')">📑 CSV</button>
+          </div>
         </div>
-        <button class="btn btn-soft" onclick="window._openPrint('tasting')">📋 भोजन चखना सत्यापन रजिस्टर (A4)</button>
+
+        <div style="border:1.5px solid var(--border);border-radius:12px;padding:9px;margin-bottom:8px;background:#f8fafc;">
+          <div class="bold small" style="color:var(--pink-dark);margin-bottom:6px;">2. CBEO कार्यालय दूध सूचना (1 पेज A4)</div>
+          <div class="grid3">
+            <button type="button" class="btn btn-pink btn-sm" style="width:100%;" onclick="window._openPrint('cbeo')">🥛 PDF/प्रिंट</button>
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;border-color:#16a34a;color:#15803d;background:#f0fdf4;" onclick="window._downloadA4Excel('cbeo')">📊 Excel</button>
+            <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="window._downloadCSV('cbeo')">📑 CSV</button>
+          </div>
+        </div>
+
+        <div style="border:1.5px solid var(--border);border-radius:12px;padding:9px;margin-bottom:8px;background:#f8fafc;">
+          <div class="row-between" style="margin-bottom:6px;">
+            <div class="bold small" style="color:var(--blue-dark);">3. वार्षिक ADCF प्रपत्र (${esc(fy)})</div>
+            <button type="button" class="btn btn-soft btn-sm" style="padding:3px 9px;font-size:11.5px;" onclick="window._go('adcfEntry')">📝 ADCF Entry</button>
+          </div>
+          <div class="grid3">
+            <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="window._openPrint('adcf')">📊 PDF/प्रिंट</button>
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;border-color:#16a34a;color:#15803d;background:#f0fdf4;" onclick="window._downloadA4Excel('adcf')">📊 Excel</button>
+            <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="window._downloadCSV('adcf')">📑 CSV</button>
+          </div>
+        </div>
+
+        <div style="border:1.5px solid var(--border);border-radius:12px;padding:9px;margin-bottom:8px;background:#f8fafc;">
+          <div class="row-between" style="margin-bottom:6px;">
+            <div class="bold small" style="color:var(--blue-dark);">4. मासिक रसोई खर्च बिल (1 पेज A4)</div>
+            <button type="button" class="btn btn-soft btn-sm" style="padding:3px 9px;font-size:11.5px;" onclick="window._go('kitchenEntry')">📝 रसोई एंट्री</button>
+          </div>
+          <div class="grid3">
+            <button type="button" class="btn btn-blue btn-sm" style="width:100%;" onclick="window._openPrint('kitchen')">🍲 PDF/प्रिंट</button>
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;border-color:#16a34a;color:#15803d;background:#f0fdf4;" onclick="window._downloadA4Excel('kitchen')">📊 Excel</button>
+            <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="window._downloadCSV('kitchen')">📑 CSV</button>
+          </div>
+        </div>
+
+        <div style="border:1.5px solid var(--border);border-radius:12px;padding:9px;margin-bottom:0;background:#f8fafc;">
+          <div class="bold small" style="color:var(--blue-dark);margin-bottom:6px;">5. भोजन चखना सत्यापन रजिस्टर (1 पेज A4)</div>
+          <div class="grid3">
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;" onclick="window._openPrint('tasting')">📋 PDF/प्रिंट</button>
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;border-color:#16a34a;color:#15803d;background:#f0fdf4;" onclick="window._downloadA4Excel('tasting')">📊 Excel</button>
+            <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="window._downloadCSV('tasting')">📑 CSV</button>
+          </div>
+        </div>
       </div>
     </div>
     ${bottomNavHtml()}`;
@@ -2862,7 +2931,7 @@ function renderMore(){
       ${isAdminMode() ? `
       <div class="card" style="border:2px solid var(--header-bg);">
         <div class="row-between" style="margin-bottom:8px;">
-          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v50</span></div>
+          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v56</span></div>
           <div class="row" style="gap:6px;">
             <button type="button" class="btn btn-soft btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="refreshLiveStats(false);showToast('आंकड़े रिफ़्रेश हो गए ✓');">🔄</button>
             <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11.5px;" onclick="window._setAdminMode(false)">बंद करें</button>
@@ -2932,7 +3001,7 @@ function renderMore(){
           📲 एप्प इंस्टॉल करें (बंद रहने पर बैकग्राउंड रिमाइंडर हेतु)
         </button>` : ''}
         <button type="button" class="btn btn-pink-soft btn-sm" style="width:100%;" onclick="window._downloadCalendarReminderICS()">
-          📅 फ़ोन कैलेंडर अलर्ट (.ics — सभी अवकाश छोड़कर)
+          📅 एप्प बंद रहने पर भी 12:00 PM अलार्म सेट करें (.ics कैलेंडर)
         </button>
       </div>
       <div class="card">
@@ -4122,8 +4191,8 @@ window._liveKitchenForm = function(id, field, budgetTot){
     if((field === 'qty' || field === 'rate') && qEl && rEl && aEl){
       const q = parseFloat(qEl.value);
       const r = parseFloat(rEl.value);
-      if(!isNaN(q) && q > 0 && !isNaN(r) && r >= 0){
-        aEl.value = Math.round(q * r);
+      if(!isNaN(q) && q >= 0 && !isNaN(r) && r >= 0){
+        aEl.value = +(q * r).toFixed(2);
       }
     }
   }
@@ -4313,11 +4382,90 @@ function buildTastingPrintHTML(){
   </div>`;
 }
 
+function buildEntryFormPrintHTML(){
+  const sum = calcMonthSummary(activeYear, activeMonth);
+  const s = state.school;
+  const mName = `${MONTHS_HI[activeMonth]} ${activeYear}`;
+  let rows = '';
+  for(let d=1; d<=sum.dim; d++){
+    const iso = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const dt = new Date(activeYear, activeMonth, d);
+    const dow = dt.getDay();
+    const isSun = dow === 0;
+    const hol = getHolidayForDate(iso);
+    const e = state.entries[iso];
+    if(e && e.cooked){
+      const c = calcEntryMaterials(e, sum.rates);
+      const kb = e.mealType === 'bhamashah_full' ? 'कृष्ण भोग (भामाशाह)' : (e.mealType === 'krishna_mdm_grain' ? 'कृष्ण भोग (CC ₹0)' : 'कार्य-दिवस');
+      rows += `<tr>
+        <td>${String(d).padStart(2,'0')}</td>
+        <td>${DAYS_SHORT[dow]}</td>
+        <td>${kb}</td>
+        <td>हाँ</td>
+        <td>${esc(e.grain)}</td>
+        <td>${c.mP}</td>
+        <td>${c.lkP}</td>
+        <td>${c.mU}</td>
+        <td>${c.lkU}</td>
+        <td>${e.grain==='गेहूं'?f3(c.grainP_kg):'0.000'}</td>
+        <td>${e.grain==='चावल'?f3(c.grainP_kg):'0.000'}</td>
+        <td>${e.grain==='गेहूं'?f3(c.grainU_kg):'0.000'}</td>
+        <td>${e.grain==='चावल'?f3(c.grainU_kg):'0.000'}</td>
+        <td class="a4-left">${esc(e.tasterName||'')}</td>
+      </tr>`;
+    } else {
+      const lbl = isSun ? 'रविवार अवकाश' : (hol ? hol.reason : (e && !e.cooked ? 'भोजन नहीं बना' : 'खाली'));
+      rows += `<tr style="background:#f8fafc;">
+        <td>${String(d).padStart(2,'0')}</td>
+        <td>${DAYS_SHORT[dow]}</td>
+        <td colspan="12" style="color:#475569;">${esc(lbl)}</td>
+      </tr>`;
+    }
+  }
+  return `
+  <div class="a4-page" style="font-size:10px;line-height:1.25;padding:6mm 7mm;">
+    <div class="a4-sec">
+      <div class="a4-title" style="font-size:14.5px;">मिड डे मील (PM POSHAN) — मास्टर दैनिक एन्ट्री फॉर्म (Entry Form)</div>
+      <div class="a4-sub" style="font-size:11px;">${esc(s.name)} • MDM कोड: ${esc(s.mdmCode)} • माह: ${mName}</div>
+      <table class="a4-table compact" style="margin-top:3px;">
+        <tr>
+          <td class="bold">नामांकन 1-5:</td><td>${s.enrollP}</td>
+          <td class="bold">नामांकन 6-8:</td><td>${s.enrollU}</td>
+          <td class="bold">CC दर (1-5 / 6-8):</td><td>₹${f2(sum.rates.cookCostP)} / ₹${f2(sum.rates.cookCostU)}</td>
+          <td class="bold">CCH संख्या / दर:</td><td>${sum.meta.cookCount} × ₹${sum.meta.cookRate}</td>
+        </tr>
+      </table>
+    </div>
+    <table class="a4-table compact" style="flex:1;margin:4px 0;">
+      <thead>
+        <tr>
+          <th>दि.</th><th>वार</th><th>स्थिति</th><th>बना</th><th>अनाज</th>
+          <th>1-5 भोजन</th><th>1-5 दूध</th><th>6-8 भोजन</th><th>6-8 दूध</th>
+          <th>गेहूं 1-5</th><th>चावल 1-5</th><th>गेहूं 6-8</th><th>चावल 6-8</th><th>चखने वाला</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows}
+        <tr style="font-weight:700;background:#eff6ff;">
+          <td colspan="5">सर्वयोग (${sum.mealDays} दिवस)</td>
+          <td>${sum.sumMP}</td><td>${sum.sumLkP}</td><td>${sum.sumMU}</td><td>${sum.sumLkU}</td>
+          <td>${f3(sum.wheatP)}</td><td>${f3(sum.riceP)}</td><td>${f3(sum.wheatU)}</td><td>${f3(sum.riceU)}</td><td></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="a4-sign">
+      <div><b>हस्ताक्षर पोषाहार प्रभारी</b></div>
+      <div><b>हस्ताक्षर संस्था प्रधान एवं विद्यालय सील</b></div>
+    </div>
+  </div>`;
+}
+
 window._openPrint = function(kind){
   let html = '';
   let title = 'A4 प्रपत्र';
   let fname = `MDM_${kind}_${activeYear}_${activeMonth+1}.pdf`;
-  if(kind === 'uc'){ html = buildUCPrintHTML(); title = 'मासिक UC प्रपत्र (2 पेज A4)'; }
+  if(kind === 'entryForm'){ html = buildEntryFormPrintHTML(); title = 'मास्टर दैनिक एन्ट्री फॉर्म (1 पेज A4)'; }
+  else if(kind === 'uc'){ html = buildUCPrintHTML(); title = 'मासिक UC प्रपत्र (2 पेज A4)'; }
   else if(kind === 'cbeo'){ html = buildCBEOPrintHTML(); title = 'CBEO दूध सूचना (1 पेज A4)'; }
   else if(kind === 'adcf'){ html = buildADCFPrintHTML(); title = 'वार्षिक ADCF फॉर्मेट (2 पेज A4)'; }
   else if(kind === 'kitchen'){ html = buildKitchenMonthlyPrintHTML(); title = 'मासिक रसोई खर्च फ़ॉर्मेट (1 पेज A4)'; }
@@ -4330,13 +4478,1427 @@ window._openPrint = function(kind){
           <button class="icon-btn" onclick="document.getElementById('print-root').innerHTML=''">←</button>
           <span class="bold">${esc(title)}</span>
         </div>
-        <div class="row">
-          <button class="pill-btn" onclick="window.print()">🖨️ प्रिंट / Save PDF</button>
-          <button class="pill-btn" style="background:#fff;color:#1d4ed8;" onclick="window._downloadA4PDF('${esc(fname)}')">📥 A4 PDF डाउनलोड</button>
+        <div class="row" style="flex-wrap:wrap;gap:6px;">
+          <button class="pill-btn" onclick="window.print()">🖨️ प्रिंट / PDF</button>
+          <button class="pill-btn" style="background:#fff;color:#1d4ed8;" onclick="window._downloadA4PDF('${esc(fname)}')">📥 A4 PDF</button>
+          <button class="pill-btn" style="background:#16a34a;color:#fff;border-color:#bbf7d0;" onclick="window._downloadA4Excel('${esc(kind)}')">📊 सभी Sheet Excel (.xlsx)</button>
+          <button class="pill-btn" style="background:#fefce8;color:#1e293b;" onclick="window._downloadCSV('${esc(kind)}')">📑 CSV</button>
         </div>
       </div>
       <div class="a4-wrap" id="a4-capture-root">${html}</div>
     </div>`;
+};
+
+// ====== ऑफ़लाइन A4 Excel (.xlsx फार्मूला सहित) एवं CSV जनरेटर (सभी डाक हेतु) ======
+const _XLSX_CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for(let i = 0; i < 256; i++){
+    let c = i;
+    for(let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function _xlsxCrc32(buf){
+  let c = 0xFFFFFFFF;
+  for(let i = 0; i < buf.length; i++) c = _XLSX_CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function _buildZipBytes(files){
+  const enc = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for(const f of files){
+    const nameBytes = enc.encode(f.name);
+    const dataBytes = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+    const crc = _xlsxCrc32(dataBytes);
+    const size = dataBytes.length;
+
+    const lfh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lfh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    lfh.set(nameBytes, 30);
+    localParts.push(lfh, dataBytes);
+
+    const cdh = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cdh.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    cdh.set(nameBytes, 46);
+    centralParts.push(cdh);
+
+    offset += lfh.length + size;
+  }
+  let centralSize = 0;
+  for(const p of centralParts) centralSize += p.length;
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  const out = new Uint8Array(offset + centralSize + eocd.length);
+  let pos = 0;
+  for(const p of localParts){ out.set(p, pos); pos += p.length; }
+  for(const p of centralParts){ out.set(p, pos); pos += p.length; }
+  out.set(eocd, pos);
+  return out;
+}
+
+function _xlCol(idx){
+  let s = '', n = idx + 1;
+  while(n > 0){
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function _xlEsc(v){
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function _buildXlsxStylesXml(){
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="3">
+    <numFmt numFmtId="164" formatCode="#,##0"/>
+    <numFmt numFmtId="165" formatCode="0.000"/>
+    <numFmt numFmtId="166" formatCode="0.00"/>
+  </numFmts>
+  <fonts count="5">
+    <font><sz val="9.5"/><name val="Noto Sans Devanagari"/></font>
+    <font><b/><sz val="13"/><name val="Noto Sans Devanagari"/></font>
+    <font><b/><sz val="10"/><name val="Noto Sans Devanagari"/></font>
+    <font><b/><sz val="9.5"/><name val="Noto Sans Devanagari"/></font>
+    <font><sz val="9"/><name val="Noto Sans Devanagari"/></font>
+  </fonts>
+  <fills count="5">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FF334155"/></left>
+      <right style="thin"><color rgb="FF334155"/></right>
+      <top style="thin"><color rgb="FF334155"/></top>
+      <bottom style="thin"><color rgb="FF334155"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="16">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="166" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
+  </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+}
+
+function _buildXlsxSheetXml(sheet){
+  const orient = sheet.orientation || 'portrait';
+  const fitH = sheet.fitToHeight != null ? sheet.fitToHeight : 1;
+  const colsXml = (sheet.colWidths || []).map((w, i) =>
+    `<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`
+  ).join('');
+  const rowsXml = (sheet.rows || []).map((r, rIdx) => {
+    const rNum = rIdx + 1;
+    const htAttr = r.height ? ` ht="${r.height}" customHeight="1"` : '';
+    const cellsXml = (r.cells || []).map((cell, cIdx) => {
+      if(!cell) return '';
+      const ref = _xlCol(cIdx) + rNum;
+      const sAttr = cell.s != null ? ` s="${cell.s}"` : '';
+      if(cell.f){
+        const vTag = (cell.v != null && cell.v !== '') ? `<v>${cell.v}</v>` : '';
+        return `<c r="${ref}"${sAttr}><f>${_xlEsc(cell.f)}</f>${vTag}</c>`;
+      }
+      if(typeof cell.v === 'number' && !isNaN(cell.v)){
+        return `<c r="${ref}"${sAttr}><v>${cell.v}</v></c>`;
+      }
+      if(cell.v === '' || cell.v == null){
+        return `<c r="${ref}"${sAttr}/>`;
+      }
+      return `<c r="${ref}" t="inlineStr"${sAttr}><is><t>${_xlEsc(cell.v)}</t></is></c>`;
+    }).join('');
+    return `<row r="${rNum}"${htAttr}>${cellsXml}</row>`;
+  }).join('');
+  const mergesXml = (sheet.merges && sheet.merges.length)
+    ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
+    : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+  <sheetViews><sheetView workbookViewId="0"/></sheetViews>
+  <sheetFormatPr defaultRowHeight="18"/>
+  ${colsXml ? `<cols>${colsXml}</cols>` : ''}
+  <sheetData>${rowsXml}</sheetData>
+  ${mergesXml}
+  <pageMargins left="0.25" right="0.25" top="0.30" bottom="0.30" header="0.15" footer="0.15"/>
+  <pageSetup paperSize="9" orientation="${orient}" fitToWidth="1" fitToHeight="${fitH}"/>
+</worksheet>`;
+}
+
+function _buildXlsxWorkbookBytes(sheets){
+  const safeSheets = sheets.map((sh, i) => ({
+    ...sh,
+    safeName: String(sh.name || `Sheet${i+1}`).replace(/[\/?*\[\]:]/g, '_').slice(0, 31)
+  }));
+  const files = [
+    {
+      name: '[Content_Types].xml',
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  ${safeSheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}
+</Types>`
+    },
+    {
+      name: '_rels/.rels',
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`
+    },
+    {
+      name: 'xl/workbook.xml',
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    ${safeSheets.map((sh, i) => `<sheet name="${_xlEsc(sh.safeName)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}
+  </sheets>
+</workbook>`
+    },
+    {
+      name: 'xl/_rels/workbook.xml.rels',
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${safeSheets.map((_, i) => `<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}
+  <Relationship Id="rId${safeSheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`
+    },
+    { name: 'xl/styles.xml', data: _buildXlsxStylesXml() },
+    ...safeSheets.map((sh, i) => ({
+      name: `xl/worksheets/sheet${i+1}.xml`,
+      data: _buildXlsxSheetXml(sh)
+    }))
+  ];
+  return _buildZipBytes(files);
+}
+
+function _triggerBlobDownload(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// 1. संपूर्ण 9-Sheet आपस में लिंक्ड A4 Excel Workbook जनरेटर (Entry_Form सहित)
+// Sheets:
+//  1) Entry_Form          (मास्टर दैनिक एन्ट्री फॉर्म व दरें/शेष - A4 Landscape) -> मुख्य स्रोत शीट
+//  2) UC_Page1_Daily      (दैनिक उपभोग एवं UC पेज-1 - A4 Portrait) -> Entry_Form से लिंक्ड
+//  3) UC_Page2_Bill_Stock (मासिक UC पेज-2 बिल व स्टॉक - A4 Landscape) -> Entry_Form, UC_Page1_Daily, Stock_Register, CBEO_Milk_Report से लिंक्ड
+//  4) Stock_Register      (1 अप्रैल शेष व स्टॉक लेनदेन - A4 Portrait) -> Entry_Form, UC_Page1_Daily, UC_Page2_Bill_Stock, CBEO_Milk_Report से लिंक्ड
+//  5) CBEO_Milk_Report    (CBEO कार्यालय दूध सूचना - A4 Portrait) -> Entry_Form, UC_Page1_Daily, UC_Page2_Bill_Stock से लिंक्ड
+//  6) ADCF_Page1          (वार्षिक ADCF पेज-1 विद्यालय व नामांकन - A4 Portrait) -> Entry_Form, UC_Page2_Bill_Stock से लिंक्ड
+//  7) ADCF_Page2_Annual   (वार्षिक ADCF पेज-2 अप्रैल से मार्च सारांश - A4 Landscape) -> Entry_Form, UC_Page1_Daily, UC_Page2_Bill_Stock, CBEO_Milk_Report से लिंक्ड
+//  8) Kitchen_Bill        (मासिक रसोई खर्च बिल - A4 Portrait) -> Entry_Form, UC_Page1_Daily, UC_Page2_Bill_Stock, CBEO_Milk_Report से लिंक्ड
+//  9) Tasting_Register    (दैनिक भोजन चखना सत्यापन रजिस्टर - A4 Portrait) -> Entry_Form, UC_Page1_Daily से लिंक्ड
+
+function buildAllLinkedSheets(){
+  const sum = calcMonthSummary(activeYear, activeMonth);
+  const s = state.school;
+  const mName = `${MONTHS_HI[activeMonth]} ${activeYear}`;
+  const endDateSlash = `${String(sum.dim).padStart(2,'0')}/${String(activeMonth+1).padStart(2,'0')}/${activeYear}`;
+  const endDateDash = `${String(sum.dim).padStart(2,'0')}-${String(activeMonth+1).padStart(2,'0')}-${activeYear}`;
+  const ob = state.openingBalance;
+  const fy = getFY(new Date(activeYear, activeMonth, 1));
+  const startYr = parseInt(fy.split('-')[0]) || activeYear;
+  const fyStartYr = activeMonth >= 3 ? activeYear : activeYear - 1;
+  const fyStart = `${fyStartYr}-04-01`;
+  const fyStartLabel = `01.04.${fyStartYr}`;
+  const curMonthStart = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-01`;
+  const curMonthEnd = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${String(sum.dim).padStart(2,'0')}`;
+
+  function itemStats(field, curExpVal){
+    let priorRec = 0, curRec = 0, priorOtherSrc = 0, curOtherSrc = 0, dealerNet = 0, priorExp = 0;
+    for(const t of state.stockTxns){
+      if(t.date < fyStart || t.date > curMonthEnd) continue;
+      const nt = getNormalizedTxn(t);
+      const v = num(nt[field]);
+      if(t.type === 'supplier_in'){
+        if(t.date < curMonthStart) priorRec += v; else curRec += v;
+      } else if(t.type === 'dealer_borrow' || t.type === 'loan_repay'){
+        dealerNet += v;
+      } else {
+        if(t.date < curMonthStart) priorOtherSrc += v; else curOtherSrc += v;
+      }
+    }
+    for(const [d, e] of Object.entries(state.entries)){
+      if(d >= fyStart && d < curMonthStart && e.cooked && e.ded){
+        priorExp += num(e.ded[field]);
+      }
+    }
+    const open = num(ob[field]);
+    const curExp = num(curExpVal);
+    const totalAvail = open + priorRec + curRec + priorOtherSrc + curOtherSrc + dealerNet;
+    const totalExp = priorExp + curExp;
+    const closing = totalAvail - totalExp;
+    return {open, priorRec, curRec, priorOtherSrc, curOtherSrc, dealerNet, totalAvail, priorExp, curExp, totalExp, closing};
+  }
+  const gWP = itemStats('wheatP', sum.wheatP);
+  const gRP = itemStats('riceP', sum.riceP);
+  const gWU = itemStats('wheatU', sum.wheatU);
+  const gRU = itemStats('riceU', sum.riceU);
+  const mPStats = itemStats('milkP', sum.mpP_kg);
+  const mUStats = itemStats('milkU', sum.mpU_kg);
+
+  // =========================================================================
+  // SHEET 1: Entry_Form (16 cols A..P, A4 Landscape — MASTER INPUT SHEET)
+  // =========================================================================
+  const efRows = [];
+  const efMerges = ['A1:P1', 'A2:P2', 'A3:P3', 'B4:E4', 'I4:J4', 'N4:P4', 'B5:C5', 'E5:F5', 'A9:P9'];
+  efRows.push({ height: 22, cells: [{v:'मिड डे मील (PM POSHAN) — मास्टर दैनिक एन्ट्री फॉर्म (Master Entry Form)', s:1}, ...Array(15).fill(null)] });
+  efRows.push({ height: 17, cells: [{v:'इस शीट में विद्यालय विवरण, दरें, 1 अप्रैल शेष या दैनिक छात्र संख्या बदलते ही बाकी सभी 8 शीट्स अपने-आप अपडेट हो जाएँगी', s:2}, ...Array(15).fill(null)] });
+  efRows.push({ height: 18, cells: [{v:'1. विद्यालय विवरण, सरकारी दरें एवं 1 अप्रैल प्रारंभिक शेष (मास्टर इनपुट)', s:13}, ...Array(15).fill(null)] });
+
+  // Row 4: B4=SchoolName, G4=MDMCode, I4=Panchayat, L4=Block, N4=MonthYear
+  efRows.push({ height: 19, cells: [
+    {v:'विद्यालय का नाम', s:13}, {v:s.name||'', s:4}, null, null, null,
+    {v:'MDM कोड', s:13}, {v:s.mdmCode||'', s:5},
+    {v:'ग्राम पंचायत', s:13}, {v:s.panchayat||'', s:4}, null,
+    {v:'ब्लॉक', s:13}, {v:s.block||'', s:4},
+    {v:'माह / वर्ष', s:13}, {v:mName, s:5}, null, null
+  ]});
+
+  // Row 5: B5=BankName, E5=AccountNo, H5=IFSC, J5=EnrollP, L5=EnrollU, N5=CookCount, P5=CookRate
+  efRows.push({ height: 19, cells: [
+    {v:'बैंक नाम', s:13}, {v:s.bankName||'', s:4}, null,
+    {v:'खाता संख्या', s:13}, {v:s.accountNo||'', s:4}, null,
+    {v:'IFSC कोड', s:13}, {v:s.ifsc||'', s:4},
+    {v:'नामांकन 1-5', s:13}, {v:num(s.enrollP), s:6},
+    {v:'नामांकन 6-8', s:13}, {v:num(s.enrollU), s:6},
+    {v:'CCH संख्या', s:13}, {v:num(sum.meta.cookCount), s:6},
+    {v:'CCH दर (₹)', s:13}, {v:num(sum.meta.cookRate), s:8}
+  ]});
+
+  // Row 6: B6=cookCostP, D6=cookCostU, F6=grainP, H6=grainU, J6=milkPowP, L6=milkPowU, N6=milkSugarRateP, P6=milkSugarRateU
+  efRows.push({ height: 19, cells: [
+    {v:'CC दर 1-5 (₹)', s:13}, {v:num(sum.rates.cookCostP), s:8},
+    {v:'CC दर 6-8 (₹)', s:13}, {v:num(sum.rates.cookCostU), s:8},
+    {v:'अनाज 1-5 (g)', s:13}, {v:num(sum.rates.grainP), s:6},
+    {v:'अनाज 6-8 (g)', s:13}, {v:num(sum.rates.grainU), s:6},
+    {v:'दूध पाउ. 1-5 (g)', s:13}, {v:num(sum.rates.milkPowP), s:6},
+    {v:'दूध पाउ. 6-8 (g)', s:13}, {v:num(sum.rates.milkPowU), s:6},
+    {v:'चीनी दर 1-5 (₹)', s:13}, {v:num(sum.rates.milkSugarRateP), s:7},
+    {v:'चीनी दर 6-8 (₹)', s:13}, {v:num(sum.rates.milkSugarRateU), s:7}
+  ]});
+
+  // Row 7: B7=ob.wheatP, D7=ob.wheatU, F7=ob.riceP, H7=ob.riceU, J7=ob.milkP, L7=ob.milkU, N7=ob.cashBalance, P7=meta.milkHon
+  efRows.push({ height: 19, cells: [
+    {v:'1 अप्रैल गेहूं 1-5', s:13}, {v:+num(ob.wheatP).toFixed(3), s:7},
+    {v:'1 अप्रैल गेहूं 6-8', s:13}, {v:+num(ob.wheatU).toFixed(3), s:7},
+    {v:'1 अप्रैल चावल 1-5', s:13}, {v:+num(ob.riceP).toFixed(3), s:7},
+    {v:'1 अप्रैल चावल 6-8', s:13}, {v:+num(ob.riceU).toFixed(3), s:7},
+    {v:'1 अप्रैल दूध 1-5', s:13}, {v:+num(ob.milkP).toFixed(3), s:7},
+    {v:'1 अप्रैल दूध 6-8', s:13}, {v:+num(ob.milkU).toFixed(3), s:7},
+    {v:'1 अप्रैल बैंक (₹)', s:13}, {v:+num(ob.cashBalance).toFixed(2), s:8},
+    {v:'दूध मानदेय (₹)', s:13}, {v:num(sum.meta.milkHon), s:8}
+  ]});
+
+  // Row 8: Spacer
+  efRows.push({ height: 6, cells: [] });
+
+  // Row 9 & 10: Daily Entry Table Header
+  efRows.push({ height: 18, cells: [{v:'2. दैनिक उपभोग एन्ट्री तालिका (दिनांक 01 से 31 — छात्र संख्या, अनाज या चखने वाले का नाम बदलें)', s:13}, ...Array(15).fill(null)] });
+  efRows.push({ height: 26, cells: [
+    {v:'दिनांक', s:3}, {v:'वार', s:3}, {v:'स्थिति / अवकाश', s:3},
+    {v:'भोजन बना (हाँ/नहीं)', s:3}, {v:'अनाज (गेहूं/चावल)', s:3},
+    {v:'प्रा. (1-5) भोजन छात्र', s:3}, {v:'प्रा. (1-5) दूध छात्र', s:3},
+    {v:'उ.प्रा. (6-8) भोजन छात्र', s:3}, {v:'उ.प्रा. (6-8) दूध छात्र', s:3},
+    {v:'गेहूं 1-5 (kg)', s:3}, {v:'चावल 1-5 (kg)', s:3},
+    {v:'गेहूं 6-8 (kg)', s:3}, {v:'चावल 6-8 (kg)', s:3},
+    {v:'चखने वाले का नाम', s:3}, {v:'पद / भूमिका', s:3}, {v:'गुणवत्ता', s:3}
+  ]});
+
+  const efDayStartR = efRows.length + 1; // Row 11 (Day d is at row 10 + d)
+  for(let d = 1; d <= 31; d++){
+    const r = efRows.length + 1;
+    const dStr = String(d).padStart(2, '0');
+    if(d > sum.dim){
+      efRows.push({ height: 15, cells: [
+        {v:dStr, s:5}, {v:'', s:5}, {v:'', s:4}, {v:'', s:5}, {v:'', s:5},
+        {v:0, s:6}, {v:0, s:6}, {v:0, s:6}, {v:0, s:6},
+        {f:`IF(AND(D${r}="हाँ",E${r}="गेहूं",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(F${r}*$F$6/1000,3),0)`, v:0, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="चावल",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(F${r}*$F$6/1000,3),0)`, v:0, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="गेहूं",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(H${r}*$H$6/1000,3),0)`, v:0, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="चावल",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(H${r}*$H$6/1000,3),0)`, v:0, s:7},
+        {v:'', s:4}, {v:'', s:5}, {v:'', s:5}
+      ]});
+      continue;
+    }
+    const iso = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${dStr}`;
+    const dt = new Date(activeYear, activeMonth, d);
+    const dow = dt.getDay();
+    const isSun = dow === 0;
+    const hol = getHolidayForDate(iso);
+    const e = state.entries[iso];
+    if(e && e.cooked){
+      const c = calcEntryMaterials(e, sum.rates);
+      const stLbl = e.mealType === 'bhamashah_full' ? 'कृष्ण भोग (भामाशाह)' : (e.mealType === 'krishna_mdm_grain' ? 'कृष्ण भोग (CC ₹0)' : 'कार्य-दिवस');
+      const wP = e.grain === 'गेहूं' ? +c.grainP_kg.toFixed(3) : 0;
+      const rP = e.grain === 'चावल' ? +c.grainP_kg.toFixed(3) : 0;
+      const wU = e.grain === 'गेहूं' ? +c.grainU_kg.toFixed(3) : 0;
+      const rU = e.grain === 'चावल' ? +c.grainU_kg.toFixed(3) : 0;
+      efRows.push({ height: 15.5, cells: [
+        {v:dStr, s:5}, {v:DAYS_SHORT[dow], s:5}, {v:stLbl, s:4},
+        {v:'हाँ', s:5}, {v:e.grain, s:5},
+        {v:c.mP, s:6}, {v:c.lkP, s:6}, {v:c.mU, s:6}, {v:c.lkU, s:6},
+        {f:`IF(AND(D${r}="हाँ",E${r}="गेहूं",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(F${r}*$F$6/1000,3),0)`, v:wP, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="चावल",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(F${r}*$F$6/1000,3),0)`, v:rP, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="गेहूं",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(H${r}*$H$6/1000,3),0)`, v:wU, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="चावल",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(H${r}*$H$6/1000,3),0)`, v:rU, s:7},
+        {v:e.tasterName||'', s:4}, {v:e.tasterRole||'', s:5}, {v:e.tasteQuality||'', s:5}
+      ]});
+    } else {
+      const lbl = isSun ? 'रविवार अवकाश' : (hol ? hol.reason : (e && !e.cooked ? 'भोजन नहीं बना' : 'खाली'));
+      const defGr = state.weeklyGrain[dow] || 'गेहूं';
+      efRows.push({ height: 15.5, cells: [
+        {v:dStr, s:5}, {v:DAYS_SHORT[dow], s:5}, {v:lbl, s:4},
+        {v:'नहीं', s:5}, {v:defGr, s:5},
+        {v:0, s:6}, {v:0, s:6}, {v:0, s:6}, {v:0, s:6},
+        {f:`IF(AND(D${r}="हाँ",E${r}="गेहूं",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(F${r}*$F$6/1000,3),0)`, v:0, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="चावल",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(F${r}*$F$6/1000,3),0)`, v:0, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="गेहूं",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(H${r}*$H$6/1000,3),0)`, v:0, s:7},
+        {f:`IF(AND(D${r}="हाँ",E${r}="चावल",C${r}<>"कृष्ण भोग (भामाशाह)"),ROUND(H${r}*$H$6/1000,3),0)`, v:0, s:7},
+        {v:'', s:4}, {v:'', s:5}, {v:'', s:5}
+      ]});
+    }
+  }
+  const efDayEndR = efRows.length; // Row 41
+  const efTotR = efRows.length + 1; // Row 42
+  efMerges.push(`A${efTotR}:E${efTotR}`);
+  efRows.push({ height: 19, cells: [
+    {v:'मासिक सर्वयोग (Total)', s:9}, null, null, null, null,
+    {f:`SUM(F${efDayStartR}:F${efDayEndR})`, v:sum.sumMP, s:10},
+    {f:`SUM(G${efDayStartR}:G${efDayEndR})`, v:sum.sumLkP, s:10},
+    {f:`SUM(H${efDayStartR}:H${efDayEndR})`, v:sum.sumMU, s:10},
+    {f:`SUM(I${efDayStartR}:I${efDayEndR})`, v:sum.sumLkU, s:10},
+    {f:`SUM(J${efDayStartR}:J${efDayEndR})`, v:+sum.wheatP.toFixed(3), s:11},
+    {f:`SUM(K${efDayStartR}:K${efDayEndR})`, v:+sum.riceP.toFixed(3), s:11},
+    {f:`SUM(L${efDayStartR}:L${efDayEndR})`, v:+sum.wheatU.toFixed(3), s:11},
+    {f:`SUM(M${efDayStartR}:M${efDayEndR})`, v:+sum.riceU.toFixed(3), s:11},
+    {v:'भोजन दिवस:', s:9},
+    {f:`COUNTIF(D${efDayStartR}:D${efDayEndR},"हाँ")`, v:sum.mealDays, s:10},
+    {v:'', s:9}
+  ]});
+
+  const sheetEntryForm = {
+    name: 'Entry_Form',
+    orientation: 'landscape',
+    fitToHeight: 1,
+    colWidths: [8, 7, 17, 10, 10, 11, 10, 11, 10, 11, 11, 11, 11, 16, 13, 10],
+    merges: efMerges,
+    rows: efRows
+  };
+
+  // =========================================================================
+  // SHEET 2: UC_Page1_Daily (9 cols A..I, A4 Portrait — Linked to Entry_Form)
+  // =========================================================================
+  const p1Rows = [];
+  const p1Merges = ['A1:I1', 'A2:I2', 'B3:D3', 'B4:D4', 'C5:D5'];
+  p1Rows.push({ height: 22, cells: [{v:'मिड डे मील योजना का मासिक उपयोगिता प्रमाण पत्र', s:1}, null,null,null,null,null,null,null,null] });
+  p1Rows.push({ height: 18, cells: [{v:`कक्षा 1 से 5 तथा 6 से 8 का पोषाहार मानदेय एवं दूध का बिल माह : ${mName}`, s:2}, null,null,null,null,null,null,null,null] });
+  p1Rows.push({ height: 19, cells: [{v:'विद्यालय का नाम', s:13}, {f:'Entry_Form!B4', v:s.name||'', s:4}, null, null, {v:'ग्राम पंचायत', s:13}, {f:'Entry_Form!I4', v:s.panchayat||'', s:4}, {v:'ब्लॉक', s:13}, {f:'Entry_Form!L4', v:s.block||'', s:4}, {v:'', s:4}] });
+  p1Rows.push({ height: 19, cells: [{v:'बैंक नाम / पता', s:13}, {f:'Entry_Form!B5', v:s.bankName||'', s:4}, null, null, {v:'खाता संख्या', s:13}, {f:'Entry_Form!E5', v:s.accountNo||'', s:4}, {v:'IFSC कोड', s:13}, {f:'Entry_Form!H5', v:s.ifsc||'', s:4}, {v:'', s:4}] });
+  p1Rows.push({ height: 19, cells: [{v:'MDM कोड', s:13}, {f:'Entry_Form!G4', v:s.mdmCode||'', s:5}, {v:'नामांकन :-', s:13}, null, {v:'कक्षा 1-5', s:13}, {f:'Entry_Form!J5', v:num(s.enrollP), s:6}, {v:'कक्षा 6-8', s:13}, {f:'Entry_Form!L5', v:num(s.enrollU), s:6}, {v:'', s:4}] });
+  p1Rows.push({ height: 6, cells: [] });
+  p1Merges.push('A7:A8', 'B7:E7', 'F7:I7');
+  p1Rows.push({ height: 20, cells: [
+    {v:'दिनांक', s:3},
+    {v:`कक्षा 1 से 5 (${sum.rates.grainP}g / दूध ${sum.rates.milkLiqP}ml)`, s:3}, null, null, null,
+    {v:`कक्षा 6 से 8 (${sum.rates.grainU}g / दूध ${sum.rates.milkLiqU}ml)`, s:3}, null, null, null
+  ]});
+  p1Rows.push({ height: 24, cells: [
+    null,
+    {v:'लाभान्वित छात्र', s:3}, {v:'गेहूं खपत (kg)', s:3}, {v:'चावल खपत (kg)', s:3}, {v:'दूध छात्र', s:3},
+    {v:'लाभान्वित छात्र', s:3}, {v:'गेहूं खपत (kg)', s:3}, {v:'चावल खपत (kg)', s:3}, {v:'दूध छात्र', s:3}
+  ]});
+
+  const dayStartR = p1Rows.length + 1; // Row 9 (Day d is at row 8 + d)
+  for(let d = 1; d <= 31; d++){
+    const rNum = p1Rows.length + 1;
+    const efR = (efDayStartR - 1) + d; // Row 10 + d in Entry_Form
+    const dStr = String(d).padStart(2, '0');
+    if(d > sum.dim){
+      p1Rows.push({ height: 15, cells: [{v:dStr, s:5}, {v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5}] });
+      continue;
+    }
+    const iso = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${dStr}`;
+    const dt = new Date(activeYear, activeMonth, d);
+    const isSun = dt.getDay() === 0;
+    const hol = getHolidayForDate(iso);
+    const e = state.entries[iso];
+    if(e && e.cooked){
+      const c = calcEntryMaterials(e, sum.rates);
+      const wP = e.grain === 'गेहूं' ? +c.grainP_kg.toFixed(3) : 0;
+      const rP = e.grain === 'चावल' ? +c.grainP_kg.toFixed(3) : 0;
+      const wU = e.grain === 'गेहूं' ? +c.grainU_kg.toFixed(3) : 0;
+      const rU = e.grain === 'चावल' ? +c.grainU_kg.toFixed(3) : 0;
+      p1Rows.push({ height: 15.5, cells: [
+        {v:dStr, s:5},
+        {f:`Entry_Form!F${efR}`, v:c.mP, s:6},
+        {f:`Entry_Form!J${efR}`, v:wP, s:7},
+        {f:`Entry_Form!K${efR}`, v:rP, s:7},
+        {f:`Entry_Form!G${efR}`, v:c.lkP, s:6},
+        {f:`Entry_Form!H${efR}`, v:c.mU, s:6},
+        {f:`Entry_Form!L${efR}`, v:wU, s:7},
+        {f:`Entry_Form!M${efR}`, v:rU, s:7},
+        {f:`Entry_Form!I${efR}`, v:c.lkU, s:6}
+      ]});
+    } else {
+      const lbl = isSun ? 'रविवार अवकाश' : (hol ? hol.reason : (e && !e.cooked ? 'भोजन नहीं बना' : ''));
+      p1Merges.push(`B${rNum}:I${rNum}`);
+      p1Rows.push({ height: 15.5, cells: [{v:dStr, s:5}, {f:`Entry_Form!C${efR}`, v:lbl, s:5}, {v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5},{v:'', s:5}] });
+    }
+  }
+  const dayEndR = p1Rows.length; // Row 39
+  const totR1 = p1Rows.length + 1; // Row 40
+  p1Rows.push({ height: 19, cells: [
+    {v:'सर्वयोग', s:9},
+    {f:`SUM(B${dayStartR}:B${dayEndR})`, v:sum.sumMP, s:10},
+    {f:`SUM(C${dayStartR}:C${dayEndR})`, v:+sum.wheatP.toFixed(3), s:11},
+    {f:`SUM(D${dayStartR}:D${dayEndR})`, v:+sum.riceP.toFixed(3), s:11},
+    {f:`SUM(E${dayStartR}:E${dayEndR})`, v:sum.sumLkP, s:10},
+    {f:`SUM(F${dayStartR}:F${dayEndR})`, v:sum.sumMU, s:10},
+    {f:`SUM(G${dayStartR}:G${dayEndR})`, v:+sum.wheatU.toFixed(3), s:11},
+    {f:`SUM(H${dayStartR}:H${dayEndR})`, v:+sum.riceU.toFixed(3), s:11},
+    {f:`SUM(I${dayStartR}:I${dayEndR})`, v:sum.sumLkU, s:10}
+  ]});
+  const daysR1 = p1Rows.length + 1; // Row 41
+  p1Merges.push(`B${daysR1}:E${daysR1}`, `F${daysR1}:I${daysR1}`);
+  p1Rows.push({ height: 18, cells: [
+    {v:'दिनों की संख्या', s:9},
+    {f:`Entry_Form!O${efTotR}`, v:sum.mealDays, s:10}, {v:'', s:9},{v:'', s:9},{v:'', s:9},
+    {f:`Entry_Form!O${efTotR}`, v:sum.mealDays, s:10}, {v:'', s:9},{v:'', s:9},{v:'', s:9}
+  ]});
+  const signR1 = p1Rows.length + 1; // Row 42
+  p1Merges.push(`A${signR1}:E${signR1}`, `F${signR1}:I${signR1}`);
+  p1Rows.push({ height: 24, cells: [
+    {v:`मोबाइल: ${s.mobile||''} | WhatsApp: ${s.whatsapp||''}`, s:14}, null,null,null,null,
+    {v:'हस्ताक्षर संस्था प्रधान एवं विद्यालय सील', s:15}, null,null,null
+  ]});
+
+  const sheetUC1 = {
+    name: 'UC_Page1_Daily',
+    orientation: 'portrait',
+    fitToHeight: 1,
+    colWidths: [9, 13, 13, 13, 12, 13, 13, 13, 12],
+    merges: p1Merges,
+    rows: p1Rows
+  };
+
+  // =========================================================================
+  // SHEET 3: UC_Page2_Bill_Stock (13 cols A..M, A4 Landscape)
+  // Linked to Entry_Form, UC_Page1_Daily, Stock_Register, and CBEO_Milk_Report
+  // =========================================================================
+  const p2Rows = [];
+  const p2Merges = ['A1:M1', 'A2:M2'];
+  p2Rows.push({ height: 20, cells: [{v:`मासिक उपयोगिता प्रमाण पत्र (पृष्ठ-2) — माह : ${mName}`, s:1}, ...Array(12).fill(null)] });
+  p2Rows.push({ height: 16, cells: [{v:`विद्यालय: ${s.name||''} | MDM कोड: ${s.mdmCode||''} | ब्लॉक: ${s.block||''}`, s:2}, ...Array(12).fill(null)] });
+
+  // Sec 1A (Row 3 title, Row 4 headers, Row 5 values)
+  p2Merges.push('A3:M3');
+  p2Rows.push({ height: 17, cells: [{v:'1. माह भुगतान योग्य राशि हेतु विवरण (कॉलम 1 से 10 — Entry_Form से लिंक्ड)', s:13}, ...Array(12).fill(null)] });
+  p2Rows.push({ height: 24, cells: [
+    {v:'छात्र 1-5 (1)', s:3}, {v:'दर 1-5 (2)', s:3}, {v:'राशि 1×2 (3)', s:3},
+    {v:'छात्र 6-8 (4)', s:3}, {v:'दर 6-8 (5)', s:3}, {v:'राशि 4×5 (6)', s:3},
+    {v:'CCH संख्या (7)', s:3}, {v:'CCH दर (8)', s:3}, {v:'CCH राशि (9)', s:3},
+    {v:'योग 3+6+9 (10)', s:3}, {v:'', s:0}, {v:'', s:0}, {v:'', s:0}
+  ]});
+  const col10 = sum.costP + sum.costU + sum.cookHonTotal;
+  p2Rows.push({ height: 18, cells: [
+    {f:`UC_Page1_Daily!B${totR1}`, v:sum.sumMP, s:6},
+    {f:'Entry_Form!B6', v:num(sum.rates.cookCostP), s:8},
+    {f:'ROUND(A5*B5,0)', v:sum.costP, s:8},
+    {f:`UC_Page1_Daily!F${totR1}`, v:sum.sumMU, s:6},
+    {f:'Entry_Form!D6', v:num(sum.rates.cookCostU), s:8},
+    {f:'ROUND(D5*E5,0)', v:sum.costU, s:8},
+    {f:'Entry_Form!N5', v:num(sum.meta.cookCount), s:6},
+    {f:'Entry_Form!P5', v:num(sum.meta.cookRate), s:8},
+    {f:`IF(UC_Page1_Daily!B${daysR1}>0,ROUND(G5*H5,0),0)`, v:sum.cookHonTotal, s:8},
+    {f:'C5+F5+I5', v:col10, s:12},
+    null, null, null
+  ]});
+
+  // Sec 1B (Row 6 title, Row 7 headers, Row 8 values)
+  p2Merges.push('A6:M6');
+  p2Rows.push({ height: 17, cells: [{v:'दूध एवं चीनी भुगतान योग्य राशि विवरण (कॉलम 11 से 20 — Entry_Form से लिंक्ड)', s:13}, ...Array(12).fill(null)] });
+  p2Rows.push({ height: 24, cells: [
+    {v:'दूध छात्र 1-5 (11)', s:3}, {v:'चीनी दर 1-5 (12)', s:3}, {v:'राशि 11×12 (13)', s:3},
+    {v:'दूध छात्र 6-8 (14)', s:3}, {v:'चीनी दर 6-8 (15)', s:3}, {v:'राशि 14×15 (16)', s:3},
+    {v:'दूध मानदेय (17)', s:3}, {v:'दूध कुल 13+16+17 (18)', s:3}, {v:'महायोग 10+18 (19)', s:3},
+    {v:'स्वीकृत राशि (20)', s:3}, null, null, null
+  ]});
+  const col18 = sum.sugarCostP + sum.sugarCostU + sum.milkHonAmt;
+  const col19 = col10 + col18;
+  p2Rows.push({ height: 18, cells: [
+    {f:`UC_Page1_Daily!E${totR1}`, v:sum.sumLkP, s:6},
+    {f:'Entry_Form!N6', v:num(sum.rates.milkSugarRateP), s:7},
+    {f:'ROUND(A8*B8,0)', v:sum.sugarCostP, s:8},
+    {f:`UC_Page1_Daily!I${totR1}`, v:sum.sumLkU, s:6},
+    {f:'Entry_Form!P6', v:num(sum.rates.milkSugarRateU), s:7},
+    {f:'ROUND(D8*E8,0)', v:sum.sugarCostU, s:8},
+    {f:'IF((A8+D8)>0,Entry_Form!P7,0)', v:sum.milkHonAmt, s:8},
+    {f:'C8+F8+G8', v:col18, s:12},
+    {f:'J5+H8', v:col19, s:12},
+    {v:'', s:5}, null, null, null
+  ]});
+
+  // Sec 2: खाद्यान्न (Row 9 title, Row 10 headers, Rows 11..14 data, Row 15 total)
+  p2Merges.push('A9:M9');
+  p2Rows.push({ height: 17, cells: [{v:'2. खाद्यान्न (मात्रा किलोग्राम में — Stock_Register व UC_Page1_Daily से लिंक्ड)', s:13}, ...Array(12).fill(null)] });
+  p2Rows.push({ height: 28, cells: [
+    {v:'कक्षा (1)', s:3}, {v:'अनाज', s:3}, {v:`${fyStartLabel} शेष (2)`, s:3},
+    {v:'गत माह तक प्राप्ति (3)', s:3}, {v:'माह प्राप्ति (4)', s:3}, {v:'अन्य स्रोत गत तक (5)', s:3},
+    {v:'अन्य स्रोत माह (6)', s:3}, {v:'डीलर उधार +/- (7)', s:3}, {v:'कुल उपलब्ध 2..7 (8)', s:3},
+    {v:'01.04 से गत व्यय (9)', s:3}, {v:'माह व्यय (10)', s:3}, {v:'कुल व्यय 9+10 (11)', s:3},
+    {v:'अंत शेष 8-11 (12)', s:3}
+  ]});
+
+  const grainRowsSpec = [
+    ['1 से 5', 'गेहूं', gWP, 'Stock_Register!B5', `UC_Page1_Daily!C${totR1}`],
+    ['1 से 5', 'चावल', gRP, 'Stock_Register!B6', `UC_Page1_Daily!D${totR1}`],
+    ['6 से 8', 'गेहूं', gWU, 'Stock_Register!C5', `UC_Page1_Daily!G${totR1}`],
+    ['6 से 8', 'चावल', gRU, 'Stock_Register!C6', `UC_Page1_Daily!H${totR1}`]
+  ];
+  const gStartR = p2Rows.length + 1; // 11
+  for(const [cls, gr, d, openRef, expRef] of grainRowsSpec){
+    const r = p2Rows.length + 1;
+    p2Rows.push({ height: 17, cells: [
+      {v:cls, s:5}, {v:gr, s:5},
+      {f:openRef, v:+d.open.toFixed(3), s:7},
+      {v:+d.priorRec.toFixed(3), s:7},
+      {v:+d.curRec.toFixed(3), s:7},
+      {v:+d.priorOtherSrc.toFixed(3), s:7},
+      {v:+d.curOtherSrc.toFixed(3), s:7},
+      {v:+d.dealerNet.toFixed(3), s:7},
+      {f:`SUM(C${r}:H${r})`, v:+d.totalAvail.toFixed(3), s:11},
+      {v:+d.priorExp.toFixed(3), s:7},
+      {f:expRef, v:+d.curExp.toFixed(3), s:7},
+      {f:`J${r}+K${r}`, v:+d.totalExp.toFixed(3), s:11},
+      {f:`I${r}-L${r}`, v:+d.closing.toFixed(3), s:11}
+    ]});
+  }
+  const gEndR = p2Rows.length; // 14
+  p2Rows.push({ height: 18, cells: [
+    {v:'योग', s:9}, {v:'', s:9},
+    ...['C','D','E','F','G','H','I','J','K','L','M'].map(col => ({
+      f:`SUM(${col}${gStartR}:${col}${gEndR})`,
+      v: 0,
+      s: 11
+    }))
+  ]}); // Row 15
+
+  // Sec 2(अ): दूध पाउडर (Row 16 title, Row 17 headers, Rows 18..19 data, Row 20 total)
+  p2Merges.push('A16:M16');
+  p2Rows.push({ height: 17, cells: [{v:'2 (अ). दूध पाउडर (मात्रा किलोग्राम में — Stock_Register व CBEO शीट से लिंक्ड)', s:13}, ...Array(12).fill(null)] });
+  p2Rows.push({ height: 26, cells: [
+    {v:'कक्षा (1)', s:3}, {v:'सामग्री', s:3}, {v:`${fyStartLabel} शेष (2)`, s:3},
+    {v:'गत माह तक प्राप्ति (3)', s:3}, {v:'माह प्राप्ति (4)', s:3}, {v:'अन्य स्रोत गत तक (5)', s:3},
+    {v:'अन्य स्रोत माह (6)', s:3}, {v:'डीलर उधार +/- (7)', s:3}, {v:'कुल उपलब्ध 2..7 (8)', s:3},
+    {v:'01.04 से गत व्यय (9)', s:3}, {v:'माह व्यय (10)', s:3}, {v:'कुल व्यय 9+10 (11)', s:3},
+    {v:'अंत शेष 8-11 (12)', s:3}
+  ]});
+  const mStartR = p2Rows.length + 1; // 18
+  for(const [cls, d, openRef, cbeoExpRef] of [
+    ['1 से 5', mPStats, 'Stock_Register!B7', 'CBEO_Milk_Report!A21'],
+    ['6 से 8', mUStats, 'Stock_Register!C7', 'CBEO_Milk_Report!B21']
+  ]){
+    const r = p2Rows.length + 1;
+    p2Rows.push({ height: 17, cells: [
+      {v:cls, s:5}, {v:'दूध पाउडर', s:5},
+      {f:openRef, v:+d.open.toFixed(3), s:7},
+      {v:+d.priorRec.toFixed(3), s:7},
+      {v:+d.curRec.toFixed(3), s:7},
+      {v:+d.priorOtherSrc.toFixed(3), s:7},
+      {v:+d.curOtherSrc.toFixed(3), s:7},
+      {v:+d.dealerNet.toFixed(3), s:7},
+      {f:`SUM(C${r}:H${r})`, v:+d.totalAvail.toFixed(3), s:11},
+      {v:+d.priorExp.toFixed(3), s:7},
+      {f:cbeoExpRef, v:+d.curExp.toFixed(3), s:7},
+      {f:`J${r}+K${r}`, v:+d.totalExp.toFixed(3), s:11},
+      {f:`I${r}-L${r}`, v:+d.closing.toFixed(3), s:11}
+    ]});
+  }
+  const mEndR = p2Rows.length; // 19
+  p2Rows.push({ height: 18, cells: [
+    {v:'योग', s:9}, {v:'', s:9},
+    ...['C','D','E','F','G','H','I','J','K','L','M'].map(col => ({
+      f:`SUM(${col}${mStartR}:${col}${mEndR})`,
+      v: 0,
+      s: 11
+    }))
+  ]}); // Row 20
+
+  // Sec 3 & 6 Summary Row (Row 21 title, Row 22 headers, Row 23 values)
+  const othP = Math.max(0, sum.sumMP - num(sum.meta.scP) - num(sum.meta.stP));
+  const othU = Math.max(0, sum.sumMU - num(sum.meta.scU) - num(sum.meta.stU));
+  const bankPrev = getBankPrevBal(activeYear, activeMonth);
+  const bankRec = num(sum.meta.bankRecAmt);
+  const bankTotAdv = bankPrev + bankRec;
+  const bankClose = bankTotAdv - col10;
+
+  const s3TitleR = p2Rows.length + 1; // 21
+  p2Merges.push(`A${s3TitleR}:H${s3TitleR}`, `I${s3TitleR}:M${s3TitleR}`);
+  p2Rows.push({ height: 17, cells: [
+    {v:'3. श्रेणीवार लाभान्वित छात्र', s:13}, null,null,null,null,null,null,null,
+    {v:'6. वित्तीय सूचना (बैंक राशि ₹)', s:13}, null,null,null,null
+  ]});
+  p2Rows.push({ height: 22, cells: [
+    {v:'1-5 SC', s:3}, {v:'1-5 ST', s:3}, {v:'1-5 OTH', s:3}, {v:'1-5 TOT', s:3},
+    {v:'6-8 SC', s:3}, {v:'6-8 ST', s:3}, {v:'6-8 OTH', s:3}, {v:'6-8 TOT', s:3},
+    {v:'पूर्व बकाया अग्रिम', s:3}, {v:'माह स्वीकृत राशि', s:3}, {v:'कुल अग्रिम राशि', s:3}, {v:'व्यय (कॉलम 10)', s:3}, {v:'अंतिम शेष राशि', s:3}
+  ]}); // Row 22
+  const s3ValR = p2Rows.length + 1; // Row 23
+  const isInitialBankFromOB = !(sum.meta && sum.meta.bankPrevManual) && activeMonth === 3;
+  p2Rows.push({ height: 18, cells: [
+    {v:num(sum.meta.scP), s:6}, {v:num(sum.meta.stP), s:6}, {v:othP, s:6}, {f:`SUM(A${s3ValR}:C${s3ValR})`, v:sum.sumMP, s:10},
+    {v:num(sum.meta.scU), s:6}, {v:num(sum.meta.stU), s:6}, {v:othU, s:6}, {f:`SUM(E${s3ValR}:G${s3ValR})`, v:sum.sumMU, s:10},
+    isInitialBankFromOB ? {f:'Stock_Register!C8', v:+bankPrev.toFixed(2), s:8} : {v:+bankPrev.toFixed(2), s:8},
+    {v:+bankRec.toFixed(2), s:8},
+    {f:`I${s3ValR}+J${s3ValR}`, v:+bankTotAdv.toFixed(2), s:12},
+    {f:'J5', v:col10, s:8},
+    {f:`K${s3ValR}-L${s3ValR}`, v:+bankClose.toFixed(2), s:12}
+  ]});
+
+  const signR2 = p2Rows.length + 1; // Row 24
+  p2Merges.push(`A${signR2}:G${signR2}`, `H${signR2}:M${signR2}`);
+  p2Rows.push({ height: 22, cells: [
+    {v:`पोषाहार प्रभारी मोबाइल: ${s.mobile||''} | दूध गर्म मानदेय: ₹${sum.milkHonAmt}`, s:14}, null,null,null,null,null,null,
+    {v:'हस्ताक्षर प्रधानाध्यापक / संस्था प्रधान (विद्यालय सील सहित)', s:15}, null,null,null,null,null
+  ]});
+
+  const sheetUC2 = {
+    name: 'UC_Page2_Bill_Stock',
+    orientation: 'landscape',
+    fitToHeight: 1,
+    colWidths: [11, 10, 11, 11, 11, 11, 11, 11, 12, 11, 11, 12, 12],
+    merges: p2Merges,
+    rows: p2Rows
+  };
+
+  // =========================================================================
+  // SHEET 4: Stock_Register (9 cols A..I, A4 Portrait)
+  // Linked directly to Entry_Form (Row 7 Opening Balances), UC_Page1_Daily, UC_Page2_Bill_Stock & CBEO_Milk_Report
+  // =========================================================================
+  const stRows = [];
+  const stMerges = ['A1:I1', 'A2:I2', 'A3:I3', 'A8:B8', 'C8:E8', 'F8:G8', 'H8:I8', 'A10:I10'];
+  stRows.push({ height: 22, cells: [{v:'स्टॉक रजिस्टर एवं 1 अप्रैल प्रारंभिक शेष विवरण', s:1}, ...Array(8).fill(null)] });
+  stRows.push({ height: 18, cells: [{v:`विद्यालय: ${s.name||''} • सत्र: ${ob.fy||fy} • माह: ${mName}`, s:2}, ...Array(8).fill(null)] });
+  stRows.push({ height: 18, cells: [{v:`1. 1 अप्रैल प्रारंभिक शेष (${ob.fy||fy}) एवं वर्तमान स्टॉक स्थिति (Entry_Form से लिंक्ड)`, s:13}, ...Array(8).fill(null)] });
+  stRows.push({ height: 24, cells: [
+    {v:'सामग्री', s:3}, {v:'1 अप्रैल 1-5 (kg)', s:3}, {v:'1 अप्रैल 6-8 (kg)', s:3}, {v:'कुल 1 अप्रैल शेष', s:3},
+    {v:'माह व्यय 1-5', s:3}, {v:'माह व्यय 6-8', s:3}, {v:'कुल माह व्यय', s:3},
+    {v:'वर्तमान अंत शेष', s:3}, {v:'इकाई', s:3}
+  ]});
+  // Row 5: Wheat (linked to Entry_Form!B7 & D7)
+  stRows.push({ height: 18, cells: [
+    {v:'गेहूं (Wheat)', s:4},
+    {f:'Entry_Form!B7', v:+num(ob.wheatP).toFixed(3), s:7},
+    {f:'Entry_Form!D7', v:+num(ob.wheatU).toFixed(3), s:7},
+    {f:'B5+C5', v:+(num(ob.wheatP)+num(ob.wheatU)).toFixed(3), s:11},
+    {f:`UC_Page1_Daily!C${totR1}`, v:+sum.wheatP.toFixed(3), s:7},
+    {f:`UC_Page1_Daily!G${totR1}`, v:+sum.wheatU.toFixed(3), s:7},
+    {f:'E5+F5', v:+(sum.wheatP+sum.wheatU).toFixed(3), s:11},
+    {f:'UC_Page2_Bill_Stock!M11+UC_Page2_Bill_Stock!M13', v:+(gWP.closing+gWU.closing).toFixed(3), s:11},
+    {v:'kg', s:5}
+  ]});
+  // Row 6: Rice (linked to Entry_Form!F7 & H7)
+  stRows.push({ height: 18, cells: [
+    {v:'चावल (Rice)', s:4},
+    {f:'Entry_Form!F7', v:+num(ob.riceP).toFixed(3), s:7},
+    {f:'Entry_Form!H7', v:+num(ob.riceU).toFixed(3), s:7},
+    {f:'B6+C6', v:+(num(ob.riceP)+num(ob.riceU)).toFixed(3), s:11},
+    {f:`UC_Page1_Daily!D${totR1}`, v:+sum.riceP.toFixed(3), s:7},
+    {f:`UC_Page1_Daily!H${totR1}`, v:+sum.riceU.toFixed(3), s:7},
+    {f:'E6+F6', v:+(sum.riceP+sum.riceU).toFixed(3), s:11},
+    {f:'UC_Page2_Bill_Stock!M12+UC_Page2_Bill_Stock!M14', v:+(gRP.closing+gRU.closing).toFixed(3), s:11},
+    {v:'kg', s:5}
+  ]});
+  // Row 7: Milk Powder (linked to Entry_Form!J7 & L7)
+  stRows.push({ height: 18, cells: [
+    {v:'दूध पाउडर (Milk)', s:4},
+    {f:'Entry_Form!J7', v:+num(ob.milkP).toFixed(3), s:7},
+    {f:'Entry_Form!L7', v:+num(ob.milkU).toFixed(3), s:7},
+    {f:'B7+C7', v:+(num(ob.milkP)+num(ob.milkU)).toFixed(3), s:11},
+    {f:'UC_Page2_Bill_Stock!K18', v:+sum.mpP_kg.toFixed(3), s:7},
+    {f:'UC_Page2_Bill_Stock!K19', v:+sum.mpU_kg.toFixed(3), s:7},
+    {f:'E7+F7', v:+sum.mpTot_kg.toFixed(3), s:11},
+    {f:'CBEO_Milk_Report!D22', v:+(mPStats.closing+mUStats.closing).toFixed(3), s:11},
+    {v:'kg', s:5}
+  ]});
+  // Row 8: Opening Bank Balance (C8 linked to Entry_Form!N7)
+  stRows.push({ height: 19, cells: [
+    {v:'1 अप्रैल बैंक शेष (₹)', s:13}, null,
+    {f:'Entry_Form!N7', v:+num(ob.cashBalance).toFixed(2), s:8}, null, null,
+    {v:'माह अंत बैंक शेष (₹)', s:13}, null,
+    {f:`UC_Page2_Bill_Stock!M${s3ValR}`, v:+bankClose.toFixed(2), s:12}, null
+  ]});
+  stRows.push({ height: 6, cells: [] });
+  stRows.push({ height: 18, cells: [{v:'2. स्टॉक प्राप्ति / उधार लेनदेन पंजी (Stock Transactions)', s:13}, ...Array(8).fill(null)] });
+  stRows.push({ height: 22, cells: [
+    {v:'दिनांक', s:3}, {v:'लेनदेन प्रकार', s:3}, {v:'पार्टी / डीलर', s:3},
+    {v:'गेहूं 1-5', s:3}, {v:'गेहूं 6-8', s:3}, {v:'चावल 1-5', s:3},
+    {v:'चावल 6-8', s:3}, {v:'दूध 1-5', s:3}, {v:'दूध 6-8', s:3}
+  ]});
+
+  const sortedTxns = [...(state.stockTxns || [])].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const txStartR = stRows.length + 1; // 12
+  if(sortedTxns.length){
+    for(const t of sortedTxns){
+      const nt = getNormalizedTxn(t);
+      const tMeta = TXN_TYPES.find(x => x.id === t.type);
+      const tLbl = tMeta ? tMeta.label.replace(/^\([+\-⇄]\)\s*/, '') : t.type;
+      stRows.push({ height: 17, cells: [
+        {v:fmtDateIN(t.date), s:5}, {v:tLbl, s:4}, {v:t.party||'', s:4},
+        {v:+nt.wheatP.toFixed(3), s:7}, {v:+nt.wheatU.toFixed(3), s:7},
+        {v:+nt.riceP.toFixed(3), s:7},  {v:+nt.riceU.toFixed(3), s:7},
+        {v:+nt.milkP.toFixed(3), s:7},  {v:+nt.milkU.toFixed(3), s:7}
+      ]});
+    }
+    const txEndR = stRows.length;
+    const txTotR = stRows.length + 1;
+    stMerges.push(`A${txTotR}:C${txTotR}`);
+    stRows.push({ height: 19, cells: [
+      {v:'कुल स्टॉक लेनदेन योग (kg)', s:9}, null, null,
+      ...['D','E','F','G','H','I'].map(col => ({ f:`SUM(${col}${txStartR}:${col}${txEndR})`, v:0, s:11 }))
+    ]});
+  } else {
+    const r = stRows.length + 1;
+    stMerges.push(`A${r}:I${r}`);
+    stRows.push({ height: 19, cells: [{v:'कोई स्टॉक लेनदेन दर्ज नहीं है।', s:5}, ...Array(8).fill(null)] });
+  }
+  const stSignR = stRows.length + 2;
+  stRows.push({ height: 10, cells: [] });
+  stMerges.push(`A${stSignR}:D${stSignR}`, `E${stSignR}:I${stSignR}`);
+  stRows.push({ height: 22, cells: [{v:'हस्ताक्षर पोषाहार प्रभारी', s:14}, null,null,null, {v:'हस्ताक्षर संस्था प्रधान एवं विद्यालय सील', s:15}, null,null,null,null] });
+
+  const sheetStock = {
+    name: 'Stock_Register',
+    orientation: 'portrait',
+    fitToHeight: 1,
+    colWidths: [14, 22, 16, 11, 11, 11, 11, 11, 11],
+    merges: stMerges,
+    rows: stRows
+  };
+
+  // =========================================================================
+  // SHEET 5: CBEO_Milk_Report (4 cols A..D, A4 Portrait)
+  // Linked to Entry_Form, UC_Page1_Daily & UC_Page2_Bill_Stock
+  // =========================================================================
+  let supIn = 0, othIn = 0, othOut = 0;
+  for(const t of state.stockTxns){
+    if(t.date < curMonthStart || t.date > curMonthEnd) continue;
+    const nt = getNormalizedTxn(t);
+    const mv = nt.milkP + nt.milkU;
+    if(t.type === 'supplier_in') supIn += mv;
+    else if(mv > 0) othIn += mv;
+    else if(mv < 0) othOut += Math.abs(mv);
+  }
+  let priorRecMilk = 0, priorExpMilk = 0;
+  for(const t of state.stockTxns){
+    if(t.date >= fyStart && t.date < curMonthStart){
+      const nt = getNormalizedTxn(t);
+      priorRecMilk += nt.milkP + nt.milkU;
+    }
+  }
+  for(const [d, e] of Object.entries(state.entries)){
+    if(d >= fyStart && d < curMonthStart && e.cooked){
+      const dtE = new Date(d + 'T00:00:00');
+      const cE = calcEntryMaterials(e, getMonthRates(dtE.getFullYear(), dtE.getMonth()));
+      priorExpMilk += cE.mpTot_g / 1000;
+    }
+  }
+  const openAprMilk = num(ob.milkP) + num(ob.milkU);
+  const openingMilk = +(openAprMilk + priorRecMilk - priorExpMilk).toFixed(3);
+  const totalAvailMilk = +(openingMilk + supIn + othIn - othOut).toFixed(3);
+  const closingMilk = +(totalAvailMilk - sum.mpTot_kg).toFixed(3);
+
+  const cbeoRows = [];
+  const cbeoMerges = ['A1:D1', 'A2:D2', 'A6:D6', 'A16:D16', 'A19:D19', 'A23:D23'];
+  cbeoRows.push({ height: 22, cells: [{v:`कार्यालय मुख्य ब्लॉक शिक्षा अधिकारी ${s.block || '____________'}`, s:1}, null, null, null] });
+  cbeoRows.push({ height: 18, cells: [{v:`मासिक दुग्ध पाउडर एवं चीनी उपयोगिता सूचना — माह: ${mName} (दिनांक: ${endDateDash})`, s:2}, null, null, null] });
+  cbeoRows.push({ height: 20, cells: [{v:'विद्यालय / मदरसा का नाम', s:13}, {f:'Entry_Form!B4', v:s.name||'', s:4}, {v:'पंचायत का नाम', s:13}, {f:'Entry_Form!I4', v:s.panchayat||'', s:4}] });
+  cbeoRows.push({ height: 20, cells: [{v:'माह का नाम', s:13}, {f:'Entry_Form!N4', v:mName, s:4}, {v:'MDM कोड', s:13}, {f:'Entry_Form!G4', v:s.mdmCode||'', s:4}] });
+  cbeoRows.push({ height: 6, cells: [] });
+  cbeoRows.push({ height: 18, cells: [{v:'विद्यालय का कुल नामांकन (Entry_Form से लिंक्ड)', s:13}, null, null, null] });
+  cbeoRows.push({ height: 20, cells: [{v:'कक्षा 01 से 05', s:3}, {v:'कक्षा 06 से 08', s:3}, {v:'योग कक्षा (1-8)', s:3}, {v:'', s:0}] });
+  cbeoRows.push({ height: 19, cells: [
+    {f:'UC_Page1_Daily!F5', v:num(s.enrollP), s:6},
+    {f:'UC_Page1_Daily!H5', v:num(s.enrollU), s:6},
+    {f:'A8+B8', v:num(s.enrollP)+num(s.enrollU), s:10},
+    null
+  ]});
+  cbeoRows.push({ height: 6, cells: [] });
+
+  cbeoMerges.push('A10:C10', 'A11:C11', 'A12:C12', 'A13:C13', 'A14:C14', 'A15:C15');
+  cbeoRows.push({ height: 19, cells: [{v:'माह के प्रारम्भ में शेष दुग्ध पाउडर की मात्रा (kg)', s:4}, null, null, {v:openingMilk, s:7}] });
+  cbeoRows.push({ height: 19, cells: [{v:'सप्लायर से माह में प्राप्त दुग्ध पाउडर की मात्रा (kg)', s:4}, null, null, {v:+supIn.toFixed(3), s:7}] });
+  cbeoRows.push({ height: 19, cells: [{v:'सप्लायर चालान क्रमांक / दिनांक', s:4}, null, null, {v:sum.meta.challanNo||'NILL', s:5}] });
+  cbeoRows.push({ height: 19, cells: [{v:'व्यवस्थार्थ अन्य विद्यालय से प्राप्त (kg) (+)', s:4}, null, null, {v:+othIn.toFixed(3), s:7}] });
+  cbeoRows.push({ height: 19, cells: [{v:'व्यवस्थार्थ अन्य विद्यालय को दिया (kg) (-)', s:4}, null, null, {v:+othOut.toFixed(3), s:7}] });
+  cbeoRows.push({ height: 20, cells: [{v:'योग शेष दुग्ध पाउडर (kg)', s:9}, null, null, {f:'D10+D11+D13-D14', v:totalAvailMilk, s:11}] });
+
+  cbeoRows.push({ height: 18, cells: [{v:'इस माह में लाभान्वित विद्यार्थी विवरण (Entry_Form / UC से लिंक्ड)', s:13}, null, null, null] });
+  cbeoMerges.push('A17:C17', 'A18:C18');
+  cbeoRows.push({ height: 19, cells: [{v:'कक्षा 01 से 05 तक के लाभान्वित विद्यार्थी संख्या', s:4}, null, null, {f:`UC_Page1_Daily!E${totR1}`, v:sum.sumLkP, s:6}] });
+  cbeoRows.push({ height: 19, cells: [{v:'कक्षा 06 से 08 तक के लाभान्वित विद्यार्थी संख्या', s:4}, null, null, {f:`UC_Page1_Daily!I${totR1}`, v:sum.sumLkU, s:6}] });
+
+  cbeoRows.push({ height: 18, cells: [{v:'इस माह में कुल व्यय दुग्ध पाउडर की मात्रा (kg)', s:13}, null, null, null] });
+  cbeoRows.push({ height: 20, cells: [{v:'कक्षा 01 से 05 तक', s:3}, {v:'कक्षा 06 से 08 तक', s:3}, {v:'योग कक्षा (1-8)', s:3}, {v:'', s:0}] });
+  cbeoRows.push({ height: 19, cells: [
+    {f:'ROUND(D17*Entry_Form!J6/1000,3)', v:+sum.mpP_kg.toFixed(3), s:7},
+    {f:'ROUND(D18*Entry_Form!L6/1000,3)', v:+sum.mpU_kg.toFixed(3), s:7},
+    {f:'A21+B21', v:+sum.mpTot_kg.toFixed(3), s:11},
+    null
+  ]});
+
+  cbeoMerges.push('A22:C22');
+  cbeoRows.push({ height: 20, cells: [{v:'माह के अंत में शेष दुग्ध पाउडर की मात्रा (kg)', s:9}, null, null, {f:'D15-C21', v:closingMilk, s:11}] });
+
+  cbeoRows.push({ height: 18, cells: [{v:'चीनी की मात्रा विद्यार्थी के लिए (kg)', s:13}, null, null, null] });
+  cbeoRows.push({ height: 20, cells: [{v:'कक्षा 01 से 05 तक', s:3}, {v:'कक्षा 06 से 08 तक', s:3}, {v:'योग कक्षा (1-8)', s:3}, {v:'', s:0}] });
+  cbeoRows.push({ height: 19, cells: [
+    {f:`ROUND(D17*${num(sum.rates.sugarP)}/1000,3)`, v:+sum.sugP_kg.toFixed(3), s:7},
+    {f:`ROUND(D18*${num(sum.rates.sugarU)}/1000,3)`, v:+sum.sugU_kg.toFixed(3), s:7},
+    {f:'A25+B25', v:+sum.sugTot_kg.toFixed(3), s:11},
+    null
+  ]});
+
+  cbeoMerges.push('A26:C26', 'A27:C27', 'A28:C28', 'A30:B30', 'C30:D30');
+  cbeoRows.push({ height: 19, cells: [{v:'अन्य देय व्यय 1 (दूध गर्म करने का मानदेय ₹)', s:4}, null, null, {f:'UC_Page2_Bill_Stock!G8', v:sum.milkHonAmt, s:8}] });
+  cbeoRows.push({ height: 19, cells: [{v:'अन्य देय व्यय 2', s:4}, null, null, {v:'', s:8}] });
+  cbeoRows.push({ height: 19, cells: [{v:'अन्य देय व्यय 3', s:4}, null, null, {v:'', s:8}] });
+  cbeoRows.push({ height: 14, cells: [] });
+  cbeoRows.push({ height: 24, cells: [{v:'हस्ताक्षर मिड डे मील प्रभारी', s:14}, null, {v:'संस्थाप्रधान के हस्ताक्षर एवं मुहर', s:15}, null] });
+
+  const sheetCBEO = {
+    name: 'CBEO_Milk_Report',
+    orientation: 'portrait',
+    fitToHeight: 1,
+    colWidths: [24, 22, 22, 20],
+    merges: cbeoMerges,
+    rows: cbeoRows
+  };
+
+  // =========================================================================
+  // SHEET 6 & 7: ADCF_Page1 & ADCF_Page2_Annual
+  // Linked to Entry_Form, UC_Page1_Daily, UC_Page2_Bill_Stock, and CBEO_Milk_Report
+  // =========================================================================
+  const d = getADCFData(fy);
+  const en = d.en;
+  const r1 = [];
+  const m1 = ['A1:J1', 'A2:J2', 'A3:J3', 'B4:F4', 'H4:J4', 'B5:F5', 'H5:J5', 'B6:D6', 'F6:G6', 'I6:J6', 'A8:J8', 'A9:A10', 'B9:D9', 'E9:G9', 'H9:J9'];
+  r1.push({ height: 22, cells: [{v:'Pradhan Mantri Poshan Shakti Nirman (PM POSHAN) — ADCF (Page 1)', s:1}, ...Array(9).fill(null)] });
+  r1.push({ height: 17, cells: [{v:`MDM CODE: ${s.mdmCode||''} | Academic Year: ${startYr} (${fy}) | DISE Code: ${s.diseCode||''}`, s:2}, ...Array(9).fill(null)] });
+  r1.push({ height: 18, cells: [{v:'1. School Details (Entry_Form से लिंक्ड)', s:13}, ...Array(9).fill(null)] });
+  r1.push({ height: 19, cells: [{v:'School Name', s:13}, {f:'Entry_Form!B4', v:s.name||'', s:4}, null,null,null,null, {v:'MDM Code', s:13}, {f:'Entry_Form!G4', v:s.mdmCode||'', s:5}, null,null] });
+  r1.push({ height: 19, cells: [{v:'School Type', s:13}, {v:`${d.schoolType} (${d.area})`, s:4}, null,null,null,null, {v:'Classes', s:13}, {v:s.classes==='p'?'1-5':(s.classes==='u'?'6-8':'1-8'), s:5}, null,null] });
+  r1.push({ height: 19, cells: [{v:'Village/Ward', s:13}, {f:'Entry_Form!I4', v:s.panchayat||'', s:4}, null,null, {v:'Block', s:13}, {f:'Entry_Form!L4', v:s.block||'', s:4}, null, {v:'District/State', s:13}, {v:`${s.district||''} / ${s.state||'Rajasthan'}`, s:4}, null] });
+  r1.push({ height: 6, cells: [] });
+
+  r1.push({ height: 18, cells: [{v:'2 (A). Enrollment (Social Category Wise)', s:13}, ...Array(9).fill(null)] });
+  r1.push({ height: 19, cells: [
+    {v:'Social Category', s:3},
+    {v:'Bal Vatika', s:3}, null, null,
+    {v:'Primary (1-5)', s:3}, null, null,
+    {v:'Upper Primary (6-8)', s:3}, null, null
+  ]});
+  r1.push({ height: 19, cells: [
+    null,
+    {v:'Boys', s:3}, {v:'Girls', s:3}, {v:'Total', s:3},
+    {v:'Boys', s:3}, {v:'Girls', s:3}, {v:'Total', s:3},
+    {v:'Boys', s:3}, {v:'Girls', s:3}, {v:'Total', s:3}
+  ]});
+  const cats = [['sc','1) SC'],['st','2) ST'],['obc','3) OBC'],['gen','4) GENERAL']];
+  const enStartR = r1.length + 1; // 11
+  for(const [k, lbl] of cats){
+    const rr = r1.length + 1;
+    const x = en[k];
+    r1.push({ height: 18, cells: [
+      {v:lbl, s:4},
+      {v:x.bvB, s:6}, {v:x.bvG, s:6}, {f:`B${rr}+C${rr}`, v:x.bvB+x.bvG, s:10},
+      {v:x.pB, s:6},  {v:x.pG, s:6},  {f:`E${rr}+F${rr}`, v:x.pB+x.pG, s:10},
+      {v:x.uB, s:6},  {v:x.uG, s:6},  {f:`H${rr}+I${rr}`, v:x.uB+x.uG, s:10}
+    ]});
+  }
+  const enEndR = r1.length; // 14
+  r1.push({ height: 19, cells: [
+    {v:'TOTAL', s:9},
+    ...['B','C','D','E','F','G','H','I','J'].map(col => ({ f:`SUM(${col}${enStartR}:${col}${enEndR})`, v:0, s:10 }))
+  ]});
+
+  const aaR = r1.length + 1;
+  m1.push(`A${aaR}:J${aaR}`, `A${aaR+1}:B${aaR+1}`, `C${aaR+1}:D${aaR+1}`, `E${aaR+1}:F${aaR+1}`, `G${aaR+1}:H${aaR+1}`, `I${aaR+1}:J${aaR+1}`);
+  m1.push(`A${aaR+2}:B${aaR+2}`, `C${aaR+2}:D${aaR+2}`, `E${aaR+2}:F${aaR+2}`, `G${aaR+2}:H${aaR+2}`, `I${aaR+2}:J${aaR+2}`);
+  m1.push(`A${aaR+3}:B${aaR+3}`, `C${aaR+3}:D${aaR+3}`, `E${aaR+3}:F${aaR+3}`, `G${aaR+3}:H${aaR+3}`, `I${aaR+3}:J${aaR+3}`);
+  r1.push({ height: 18, cells: [{v:'2 (B). Aadhaar Enrollment', s:13}, ...Array(9).fill(null)] });
+  r1.push({ height: 18, cells: [{v:'Particulars', s:3}, null, {v:'Bal Vatika', s:3}, null, {v:'Primary (1-5)', s:3}, null, {v:'Upper Primary (6-8)', s:3}, null, {v:'Total', s:3}, null] });
+  const rAA1 = aaR + 2;
+  r1.push({ height: 18, cells: [
+    {v:'Children Having Aadhaar', s:4}, null,
+    {v:d.aadhaar.bv, s:6}, null,
+    {v:d.aadhaar.p, s:6}, null,
+    {v:d.aadhaar.u, s:6}, null,
+    {f:`C${rAA1}+E${rAA1}+G${rAA1}`, v:d.aadhaar.bv+d.aadhaar.p+d.aadhaar.u, s:10}, null
+  ]});
+  const rAA2 = aaR + 3;
+  r1.push({ height: 18, cells: [
+    {v:'Authenticated Aadhaar', s:4}, null,
+    {v:d.aadhaarAuth.bv, s:6}, null,
+    {v:d.aadhaarAuth.p, s:6}, null,
+    {v:d.aadhaarAuth.u, s:6}, null,
+    {f:`C${rAA2}+E${rAA2}+G${rAA2}`, v:d.aadhaarAuth.bv+d.aadhaarAuth.p+d.aadhaarAuth.u, s:10}, null
+  ]});
+
+  const kbR = r1.length + 1;
+  m1.push(`A${kbR}:J${kbR}`, `A${kbR+1}:B${kbR+1}`, `C${kbR+1}:E${kbR+1}`, `F${kbR+1}:G${kbR+1}`, `H${kbR+1}:J${kbR+1}`);
+  m1.push(`A${kbR+2}:B${kbR+2}`, `C${kbR+2}:E${kbR+2}`, `F${kbR+2}:G${kbR+2}`, `H${kbR+2}:J${kbR+2}`);
+  r1.push({ height: 18, cells: [{v:'3. Kitchen & 4. Bank Account Details (Entry_Form से लिंक्ड)', s:13}, ...Array(9).fill(null)] });
+  r1.push({ height: 18, cells: [{v:'Kitchen / Cooking', s:13}, null, {v:`${d.kitchenType} / ${d.cookMode}`, s:4}, null,null, {v:'Bank Name', s:13}, null, {f:'Entry_Form!B5', v:s.bankName||'', s:4}, null,null] });
+  r1.push({ height: 18, cells: [{v:'Account No.', s:13}, null, {f:'Entry_Form!E5', v:s.accountNo||'', s:4}, null,null, {v:'IFSC', s:13}, null, {f:'Entry_Form!H5', v:s.ifsc||'', s:4}, null,null] });
+
+  const ckR = r1.length + 1;
+  m1.push(`A${ckR}:J${ckR}`, `A${ckR+1}:C${ckR+1}`, `D${ckR+1}:E${ckR+1}`, `F${ckR+1}:G${ckR+1}`, `H${ckR+1}:J${ckR+1}`);
+  r1.push({ height: 18, cells: [{v:'5. Cook-cum-Helper Details (मानदेय Entry_Form से लिंक्ड)', s:13}, ...Array(9).fill(null)] });
+  r1.push({ height: 18, cells: [{v:'Cook Name', s:3}, null,null, {v:'Gender', s:3}, null, {v:'Category', s:3}, null, {v:'Honorarium/Month (₹)', s:3}, null,null] });
+  const cList = state.cooks.list.length ? state.cooks.list : [{name:'',gender:'F',category:'',bpl:'No',paymentMode:'Bank'}];
+  for(const c of cList){
+    const rr = r1.length + 1;
+    m1.push(`A${rr}:C${rr}`, `D${rr}:E${rr}`, `F${rr}:G${rr}`, `H${rr}:J${rr}`);
+    r1.push({ height: 18, cells: [
+      {v:c.name||'', s:4}, null,null,
+      {v:c.gender||'', s:5}, null,
+      {v:c.category||'', s:5}, null,
+      c.name ? {f:'Entry_Form!P5', v:num(state.cooks.defaultRate), s:8} : {v:0, s:8}, null,null
+    ]});
+  }
+
+  const sheetAdcf1 = {
+    name: 'ADCF_Page1',
+    orientation: 'portrait',
+    fitToHeight: 1,
+    colWidths: [16, 9, 9, 10, 9, 9, 10, 9, 9, 10],
+    merges: m1,
+    rows: r1
+  };
+
+  // Sheet 7: ADCF_Page2_Annual (13 cols A..M, Landscape)
+  const r2 = [];
+  const m2 = ['A1:M1', 'A2:M2', 'A3:F3', 'G3:M3', 'A4:F4', 'G4:M4', 'A6:M6'];
+  r2.push({ height: 20, cells: [{v:`PM POSHAN — ADCF (Page 2) Annual Summary — Session ${fy}`, s:1}, ...Array(12).fill(null)] });
+  r2.push({ height: 16, cells: [{v:`School: ${s.name||''} | MDM Code: ${s.mdmCode||''}`, s:2}, ...Array(12).fill(null)] });
+  r2.push({ height: 18, cells: [
+    {v:`6-7. Health & Infra: Weighing=${d.weighing}(${d.weighingYr}), Height=${d.heightTool}(${d.heightYr}), Water=${d.water}`, s:4}, null,null,null,null,null,
+    {v:`Toilet=${d.toilet}, Elec=${d.electricity}, SNG=${d.sng}, SWH=${d.swh}`, s:4}, null,null,null,null,null,null
+  ]});
+  r2.push({ height: 18, cells: [
+    {v:`8. HM: ${d.t1Name||'-'} (${d.t1Mob||''}) | MDM Incharge: ${d.t2Name||'-'} (${d.t2Mob||''})`, s:4}, null,null,null,null,null,
+    {v:`9-13. Utensils=${d.utensilCook}/${d.utensilEat}, Store=${d.kcsStatus}(${d.kcsUse}), Gas=${d.gasNo||'-'}, Garden=${d.kgLand}/${d.kgWater}`, s:4}, null,null,null,null,null,null
+  ]});
+  r2.push({ height: 6, cells: [] });
+  r2.push({ height: 18, cells: [{v:`Annual Monthly MDM Summary (Auto-Sync: April to March - Session ${fy} — चालू माह Entry_Form / UC / CBEO से लिंक्ड)`, s:13}, ...Array(12).fill(null)] });
+  r2.push({ height: 26, cells: [
+    {v:'Month', s:3}, {v:'Days', s:3}, {v:'Meals 1-5', s:3}, {v:'Meals 6-8', s:3}, {v:'Total Meals', s:3},
+    {v:'Wheat (kg)', s:3}, {v:'Rice (kg)', s:3}, {v:'Milk Powder (kg)', s:3},
+    {v:'Conv. Cost (₹)', s:3}, {v:'Sugar Cost (₹)', s:3}, {v:'Milk Hon. (₹)', s:3}, {v:'CCH Cost (₹)', s:3}, {v:'Total (₹)', s:3}
+  ]});
+
+  const fyMonths = [
+    [startYr, 3, 'Apr'], [startYr, 4, 'May'], [startYr, 5, 'Jun'],
+    [startYr, 6, 'Jul'], [startYr, 7, 'Aug'], [startYr, 8, 'Sep'],
+    [startYr, 9, 'Oct'], [startYr, 10, 'Nov'], [startYr, 11, 'Dec'],
+    [startYr+1, 0, 'Jan'], [startYr+1, 1, 'Feb'], [startYr+1, 2, 'Mar']
+  ];
+  const mStartR2 = r2.length + 1; // 8
+  for(const [y, m, lbl] of fyMonths){
+    const rr = r2.length + 1;
+    const ms = calcMonthSummary(y, m);
+    const w = +(ms.wheatP + ms.wheatU).toFixed(3);
+    const r = +(ms.riceP + ms.riceU).toFixed(3);
+    const mp = +ms.mpTot_kg.toFixed(3);
+    const conv = +(ms.costP + ms.costU).toFixed(2);
+    const sugar = Math.round(ms.sugarCostP + ms.sugarCostU);
+    const milkHon = Math.round(ms.milkHonAmt);
+    const cch = Math.round(ms.cookHonTotal);
+    const rowTot = +(conv + sugar + milkHon + cch).toFixed(2);
+    const isActiveM = (y === activeYear && m === activeMonth);
+
+    if(isActiveM){
+      r2.push({ height: 17, cells: [
+        {v:lbl, s:5},
+        {f:`Entry_Form!O${efTotR}`, v:ms.mealDays, s:6},
+        {f:`Entry_Form!F${efTotR}`, v:ms.sumMP, s:6},
+        {f:`Entry_Form!H${efTotR}`, v:ms.sumMU, s:6},
+        {f:`C${rr}+D${rr}`, v:ms.sumMP+ms.sumMU, s:10},
+        {f:`Entry_Form!J${efTotR}+Entry_Form!L${efTotR}`, v:w, s:7},
+        {f:`Entry_Form!K${efTotR}+Entry_Form!M${efTotR}`, v:r, s:7},
+        {f:'CBEO_Milk_Report!C21', v:mp, s:7},
+        {f:'UC_Page2_Bill_Stock!C5+UC_Page2_Bill_Stock!F5', v:conv, s:8},
+        {f:'UC_Page2_Bill_Stock!C8+UC_Page2_Bill_Stock!F8', v:sugar, s:6},
+        {f:'UC_Page2_Bill_Stock!G8', v:milkHon, s:6},
+        {f:'UC_Page2_Bill_Stock!I5', v:cch, s:6},
+        {f:`SUM(I${rr}:L${rr})`, v:rowTot, s:12}
+      ]});
+    } else {
+      r2.push({ height: 17, cells: [
+        {v:lbl, s:5}, {v:ms.mealDays, s:6}, {v:ms.sumMP, s:6}, {v:ms.sumMU, s:6},
+        {f:`C${rr}+D${rr}`, v:ms.sumMP+ms.sumMU, s:10},
+        {v:w, s:7}, {v:r, s:7}, {v:mp, s:7},
+        {v:conv, s:8}, {v:sugar, s:6}, {v:milkHon, s:6}, {v:cch, s:6},
+        {f:`SUM(I${rr}:L${rr})`, v:rowTot, s:12}
+      ]});
+    }
+  }
+  const mEndR2 = r2.length; // 19
+  r2.push({ height: 19, cells: [
+    {v:'TOTAL', s:9},
+    {f:`SUM(B${mStartR2}:B${mEndR2})`, v:0, s:10},
+    {f:`SUM(C${mStartR2}:C${mEndR2})`, v:0, s:10},
+    {f:`SUM(D${mStartR2}:D${mEndR2})`, v:0, s:10},
+    {f:`SUM(E${mStartR2}:E${mEndR2})`, v:0, s:10},
+    {f:`SUM(F${mStartR2}:F${mEndR2})`, v:0, s:11},
+    {f:`SUM(G${mStartR2}:G${mEndR2})`, v:0, s:11},
+    {f:`SUM(H${mStartR2}:H${mEndR2})`, v:0, s:11},
+    {f:`SUM(I${mStartR2}:I${mEndR2})`, v:0, s:12},
+    {f:`SUM(J${mStartR2}:J${mEndR2})`, v:0, s:10},
+    {f:`SUM(K${mStartR2}:K${mEndR2})`, v:0, s:10},
+    {f:`SUM(L${mStartR2}:L${mEndR2})`, v:0, s:10},
+    {f:`SUM(M${mStartR2}:M${mEndR2})`, v:0, s:12}
+  ]});
+
+  const fyS = `${startYr}-04-01`, fyE = `${startYr+1}-03-31`;
+  let lW = 0, lR = 0, lM = 0;
+  for(const t of (state.stockTxns || [])){
+    if(t.type === 'school_lend' && (!t.date || (t.date >= fyS && t.date <= fyE))){
+      const nt = getNormalizedTxn(t);
+      lW += Math.abs(nt.wheatP) + Math.abs(nt.wheatU);
+      lR += Math.abs(nt.riceP)  + Math.abs(nt.riceU);
+      lM += Math.abs(nt.milkP)  + Math.abs(nt.milkU);
+    }
+  }
+  const noteR = r2.length + 1;
+  m2.push(`A${noteR}:M${noteR}`, `A${noteR+1}:F${noteR+1}`, `G${noteR+1}:M${noteR+1}`);
+  r2.push({ height: 18, cells: [{v:`Note: अन्य विद्यालय को गेहूं दिया ${f3(lW)} (kg), चावल दिया ${f3(lR)} (kg), दूध पाउडर दिया ${f3(lM)} (kg)`, s:14}, ...Array(12).fill(null)] });
+  r2.push({ height: 24, cells: [{v:'Signature of the SMC Chairperson (Name & Seal)', s:14}, null,null,null,null,null, {v:'Signature of Head Teacher (With School Seal)', s:15}, null,null,null,null,null,null] });
+
+  const sheetAdcf2 = {
+    name: 'ADCF_Page2_Annual',
+    orientation: 'landscape',
+    fitToHeight: 1,
+    colWidths: [9, 8, 10, 10, 11, 11, 11, 12, 12, 11, 11, 11, 13],
+    merges: m2,
+    rows: r2
+  };
+
+  // =========================================================================
+  // SHEET 8: Kitchen_Bill (5 cols A..E, A4 Portrait)
+  // Linked to Entry_Form, UC_Page1_Daily, UC_Page2_Bill_Stock, and CBEO_Milk_Report
+  // =========================================================================
+  const kf = getKitchenEntryData(activeYear, activeMonth, sum);
+  const avgVeg = sum.mealDays > 0 ? (sum.veg_kg / sum.mealDays).toFixed(3) : '0.000';
+  const totLk = sum.sumLkP + sum.sumLkU;
+
+  const kItems = [
+    [1,  'मिर्ची पाउडर', num(kf.mirch?.qty),  num(kf.mirch?.rate),  num(kf.mirch?.amt),  true,  null, null],
+    [2,  'हल्दी पाउडर',  num(kf.haldi?.qty),  num(kf.haldi?.rate),  num(kf.haldi?.amt),  true,  null, null],
+    [3,  'धनिया पाउडर',  num(kf.dhania?.qty), num(kf.dhania?.rate), num(kf.dhania?.amt), true,  null, null],
+    [4,  'जीरा',         num(kf.jeera?.qty),  num(kf.jeera?.rate),  num(kf.jeera?.amt),  true,  null, null],
+    [5,  'नमक',          num(kf.namak?.qty),  num(kf.namak?.rate),  num(kf.namak?.amt),  true,  null, null],
+    [6,  'खाद्य तेल',    num(kf.oil?.qty),    num(kf.oil?.rate),    num(kf.oil?.amt),    true,  (kf.oil?.autoQty !== false) ? `ROUND((Entry_Form!F${efTotR}*${num(sum.rates.oilP)}+Entry_Form!H${efTotR}*${num(sum.rates.oilU)})/1000,3)` : null, null],
+    [7,  'दाल',          num(kf.dal?.qty),    num(kf.dal?.rate),    num(kf.dal?.amt),    true,  (kf.dal?.autoQty !== false) ? `ROUND((Entry_Form!F${efTotR}*${num(sum.rates.dalP)}+Entry_Form!H${efTotR}*${num(sum.rates.dalU)})/1000,3)` : null, null],
+    [8,  'चीनी',         num(kf.sugar?.qty),  kf.sugar?.rate ? `₹${kf.sugar.rate}/छात्र` : '—', num(kf.sugar?.amt), false, (kf.sugar?.autoQty !== false) ? 'CBEO_Milk_Report!C25' : null, (kf.sugar?.autoAmt !== false) ? 'UC_Page2_Bill_Stock!C8+UC_Page2_Bill_Stock!F8' : null],
+    [9,  'फल',           'बिल संलग्न',        '—',                  num(kf.fruit?.amt),  false, null, null],
+    [10, 'हरी सब्जियाँ', `${f3(sum.veg_kg)} kg (${avgVeg} kg/दिन) • बिल संलग्न`, '—', num(kf.veg?.amt), false, null, null],
+    [11, 'ईंधन व्यय',    'बिल संलग्न',        '—',                  num(kf.fuel?.amt),   false, null, null],
+    [12, 'दूध गर्म करने का मानदेय', 'मासिक मानदेय', '—',              num(kf.milkHon?.amt),false, null, (kf.milkHon?.autoAmt !== false) ? 'UC_Page2_Bill_Stock!G8' : null]
+  ];
+
+  const kRows = [];
+  const kMerges = ['A1:E1', 'A2:E2', 'B3:C3', 'A7:E7'];
+  kRows.push({ height: 22, cells: [{v:'मासिक रसोई खर्च — फाइनल बिल', s:1}, null,null,null,null] });
+  kRows.push({ height: 18, cells: [{v:`प्रधानमंत्री पोषण शक्ति निर्माण (PM POSHAN / MDM) — माह : ${mName}`, s:2}, null,null,null,null] });
+  kRows.push({ height: 19, cells: [{v:'विद्यालय का नाम', s:13}, {f:'Entry_Form!B4', v:s.name||'', s:4}, null, {v:'MDM कोड', s:13}, {f:'Entry_Form!G4', v:s.mdmCode||'', s:5}] });
+  kRows.push({ height: 19, cells: [{v:'ग्राम पंचायत', s:13}, {f:'Entry_Form!I4', v:s.panchayat||'', s:4}, {v:`ब्लॉक: ${s.block||''}`, s:4}, {v:'दिनांक', s:13}, {v:endDateSlash, s:5}] });
+  kRows.push({ height: 19, cells: [
+    {v:'कुल भोजन दिवस', s:13},
+    {f:`Entry_Form!O${efTotR}`, v:sum.mealDays, s:6},
+    {v:`छात्र: 1-5 (${sum.sumMP}) + 6-8 (${sum.sumMU}) = ${sum.sumMP+sum.sumMU}`, s:5},
+    {v:'दूध छात्र', s:13},
+    {f:`Entry_Form!G${efTotR}+Entry_Form!I${efTotR}`, v:totLk, s:6}
+  ]});
+  kRows.push({ height: 6, cells: [] });
+  kRows.push({ height: 18, cells: [{v:`माह ${mName} का मदवार रसोई खर्च विवरण (Entry_Form, UC व CBEO शीट से लिंक्ड)`, s:13}, null,null,null,null] });
+  kRows.push({ height: 22, cells: [{v:'क्र.सं.', s:3}, {v:'मद का नाम', s:3}, {v:'मात्रा (kg) / विवरण', s:3}, {v:'दर (₹)', s:3}, {v:'राशि (₹)', s:3}] });
+
+  const kStartR = kRows.length + 1; // 9 (Rows 9..15 are items 1..7: C9*D9=E9 .. C15*D15=E15)
+  for(const [no, nm, q, rt, am, useFormula, qFormula, amtFormula] of kItems){
+    const r = kRows.length + 1;
+    const qCell = qFormula
+      ? {f:qFormula, v:+num(q).toFixed(3), s:7}
+      : (typeof q === 'number' ? {v:+q.toFixed(3), s:7} : {v:q, s:5});
+    const rCell = typeof rt === 'number' ? {v:+rt.toFixed(2), s:8} : {v:rt, s:5};
+    const isManualLumpSum = (useFormula && num(q) === 0 && num(rt) === 0 && num(am) > 0);
+    const aCell = amtFormula
+      ? {f:amtFormula, v:+am.toFixed(2), s:8}
+      : ((useFormula && !isManualLumpSum)
+          ? {f:`C${r}*D${r}`, v:+(num(q)*num(rt)).toFixed(2), s:8}
+          : {v:+am.toFixed(2), s:8});
+    kRows.push({ height: 19, cells: [{v:no, s:5}, {v:nm, s:4}, qCell, rCell, aCell] });
+  }
+  const kEndR = kRows.length; // 20
+  const kTotR = kRows.length + 1; // 21
+  kMerges.push(`A${kTotR}:D${kTotR}`);
+  const grandTotK = kItems.reduce((a, x) => a + x[4], 0);
+  kRows.push({ height: 20, cells: [
+    {v:'महायोग (₹) :', s:9}, null, null, null,
+    {f:`SUM(E${kStartR}:E${kEndR})`, v:+grandTotK.toFixed(2), s:12}
+  ]});
+  const kwR = kRows.length + 1;
+  kMerges.push(`A${kwR}:E${kwR}`, `A${kwR+1}:E${kwR+1}`, `A${kwR+3}:B${kwR+3}`, `C${kwR+3}:E${kwR+3}`);
+  kRows.push({ height: 19, cells: [{v:`महायोग (शब्दों में) : ${numberToHindiWords(grandTotK)}`, s:13}, null,null,null,null] });
+  kRows.push({ height: 24, cells: [{v:`प्रमाणित किया जाता है कि माह ${mName} में विद्यालय के ${sum.mealDays} कार्य-दिवसों में उपरोक्त व्यय नियमानुसार किया गया है।`, s:14}, null,null,null,null] });
+  kRows.push({ height: 10, cells: [] });
+  kRows.push({ height: 24, cells: [{v:`हस्ताक्षर पोषाहार प्रभारी (${s.mobile||''})`, s:14}, null, {v:'हस्ताक्षर संस्था प्रधान एवं विद्यालय सील', s:15}, null,null] });
+
+  const sheetKitchen = {
+    name: 'Kitchen_Bill',
+    orientation: 'portrait',
+    fitToHeight: 1,
+    colWidths: [8, 26, 26, 14, 16],
+    merges: kMerges,
+    rows: kRows
+  };
+
+  // =========================================================================
+  // SHEET 9: Tasting_Register (9 cols A..I, A4 Portrait)
+  // Every daily row linked directly to Entry_Form!
+  // =========================================================================
+  const tRows = [];
+  const tMerges = ['A1:I1', 'A2:I2'];
+  tRows.push({ height: 22, cells: [{v:'दैनिक भोजन चखना एवं गुणवत्ता सत्यापन रजिस्टर', s:1}, ...Array(8).fill(null)] });
+  tRows.push({ height: 18, cells: [{v:`विद्यालय: ${s.name||''} • माह: ${mName} (Entry_Form से लिंक्ड)`, s:2}, ...Array(8).fill(null)] });
+  tRows.push({ height: 22, cells: [
+    {v:'क्र.सं.', s:3}, {v:'दिनांक', s:3}, {v:'अनाज', s:3},
+    {v:'प्रा. (1-5)', s:3}, {v:'उ.प्रा. (6-8)', s:3}, {v:'कुल छात्र', s:3},
+    {v:'चखने वाले का नाम', s:3}, {v:'पद / भूमिका', s:3}, {v:'गुणवत्ता व हस्ताक्षर', s:3}
+  ]});
+
+  const tStartR = tRows.length + 1; // 4
+  let idxT = 1;
+  for(let d = 1; d <= sum.dim; d++){
+    const iso = `${activeYear}-${String(activeMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const e = state.entries[iso];
+    if(e && e.cooked){
+      const r = tRows.length + 1;
+      const efRow = (efDayStartR - 1) + d; // Exact row in Entry_Form!
+      const mP = num(e.mealP), mU = num(e.mealU);
+      tRows.push({ height: 18, cells: [
+        {v:idxT++, s:5},
+        {v:fmtDateIN(iso), s:5},
+        {f:`Entry_Form!E${efRow}`, v:e.grain, s:5},
+        {f:`Entry_Form!F${efRow}`, v:mP, s:6},
+        {f:`Entry_Form!H${efRow}`, v:mU, s:6},
+        {f:`D${r}+E${r}`, v:mP+mU, s:10},
+        {f:`Entry_Form!N${efRow}`, v:e.tasterName||'', s:4},
+        {f:`Entry_Form!O${efRow}`, v:e.tasterRole||'', s:5},
+        {f:`Entry_Form!P${efRow}`, v:e.tasteQuality||'उत्तम', s:5}
+      ]});
+    }
+  }
+  if(idxT === 1){
+    const r = tRows.length + 1;
+    tMerges.push(`A${r}:I${r}`);
+    tRows.push({ height: 20, cells: [{v:'इस माह कोई भोजन एंट्री दर्ज नहीं है।', s:5}, ...Array(8).fill(null)] });
+  } else {
+    const tEndR = tRows.length;
+    const tTotR = tRows.length + 1;
+    tMerges.push(`A${tTotR}:C${tTotR}`);
+    tRows.push({ height: 19, cells: [
+      {v:'कुल योग', s:9}, null, null,
+      {f:`SUM(D${tStartR}:D${tEndR})`, v:0, s:10},
+      {f:`SUM(E${tStartR}:E${tEndR})`, v:0, s:10},
+      {f:`SUM(F${tStartR}:F${tEndR})`, v:0, s:10},
+      {v:'', s:9}, {v:'', s:9}, {v:'', s:9}
+    ]});
+  }
+  const tSignR = tRows.length + 2;
+  tRows.push({ height: 10, cells: [] });
+  tMerges.push(`A${tSignR}:D${tSignR}`, `E${tSignR}:I${tSignR}`);
+  tRows.push({ height: 24, cells: [{v:'हस्ताक्षर मिड डे मील प्रभारी', s:14}, null,null,null, {v:'हस्ताक्षर संस्था प्रधान एवं विद्यालय सील', s:15}, null,null,null,null] });
+
+  const sheetTasting = {
+    name: 'Tasting_Register',
+    orientation: 'portrait',
+    fitToHeight: 1,
+    colWidths: [8, 12, 10, 11, 11, 11, 20, 16, 16],
+    merges: tMerges,
+    rows: tRows
+  };
+
+  return [
+    sheetEntryForm,
+    sheetUC1,
+    sheetUC2,
+    sheetStock,
+    sheetCBEO,
+    sheetAdcf1,
+    sheetAdcf2,
+    sheetKitchen,
+    sheetTasting
+  ];
+}
+
+function getSheetsForKind(kind){
+  // Always return the complete 9-sheet cross-linked A4 workbook (Entry_Form + all 8 official sheets)
+  return buildAllLinkedSheets();
+}
+
+window._downloadA4Excel = function(kind){
+  try{
+    const sheets = buildAllLinkedSheets();
+    const bytes = _buildXlsxWorkbookBytes(sheets);
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const fname = `MDM_EntryForm_All_Linked_A4_${activeYear}_${String(activeMonth+1).padStart(2,'0')}.xlsx`;
+    _triggerBlobDownload(blob, fname);
+    showInAppPushNotification(
+      'Entry Form सहित सभी 9 Sheet एक ही Excel फ़ाइल में डाउनलोड हो गईं',
+      `${fname} • सभी शीट्स आपस में ऑटो-लिंक्ड + A4 साइज में तैयार`
+    );
+  }catch(e){
+    showToast('Excel बनाने में त्रुटि: ' + e.message);
+  }
+};
+
+function _csvEscape(val){
+  const s = String(val == null ? '' : val);
+  if(/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+window._downloadCSV = function(kind){
+  try{
+    const allSheets = buildAllLinkedSheets();
+    const sheetMap = {
+      entryForm: ['Entry_Form'],
+      uc: ['UC_Page1_Daily', 'UC_Page2_Bill_Stock'],
+      cbeo: ['CBEO_Milk_Report'],
+      adcf: ['ADCF_Page1', 'ADCF_Page2_Annual'],
+      kitchen: ['Kitchen_Bill'],
+      tasting: ['Tasting_Register'],
+      stock: ['Stock_Register']
+    };
+    const sheets = (kind && sheetMap[kind])
+      ? allSheets.filter(sh => sheetMap[kind].includes(sh.name))
+      : allSheets;
+    const csvLines = [];
+    sheets.forEach((sh, sIdx) => {
+      if(sIdx > 0) csvLines.push('');
+      csvLines.push(_csvEscape(`=== ${sh.name} ===`));
+      for(const r of (sh.rows || [])){
+        const cells = r.cells || [];
+        if(!cells.length) continue;
+        const rowVals = cells.map(c => {
+          if(!c) return '';
+          if(typeof c.v === 'number') return String(c.v);
+          return c.v != null ? String(c.v) : '';
+        });
+        if(rowVals.some(x => x !== '')) csvLines.push(rowVals.map(_csvEscape).join(','));
+      }
+    });
+    const csvContent = '\uFEFF' + csvLines.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const labelMap = {
+      entryForm: 'Master_Entry_Form',
+      uc: 'UC_Monthly',
+      cbeo: 'CBEO_Milk_Info',
+      adcf: 'ADCF_Annual',
+      kitchen: 'Kitchen_Bill',
+      tasting: 'Tasting_Register',
+      all: 'All_Documents'
+    };
+    const fname = `MDM_${labelMap[kind] || 'All_Documents'}_${activeYear}_${String(activeMonth+1).padStart(2,'0')}.csv`;
+    _triggerBlobDownload(blob, fname);
+    showInAppPushNotification('CSV फ़ाइल डाउनलोड हो गई', `${fname} • Excel / मोबाइल में खोलने हेतु तैयार`);
+  }catch(e){
+    showToast('CSV बनाने में त्रुटि: ' + e.message);
+  }
 };
 
 function loadScriptOnce(src){
@@ -4430,6 +5992,7 @@ document.addEventListener('visibilitychange', ()=>{
   if(document.visibilityState === 'visible') check12PMReminder();
 });
 window.addEventListener('focus', ()=>{ check12PMReminder(); });
+window.addEventListener('pageshow', ()=>{ check12PMReminder(); });
 })();
 </script>
 <script>
