@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdm-calculator-v56';
+const CACHE_NAME = 'mdm-calculator-v57';
 const REMINDER_CACHE_NAME = 'mdm-reminder-meta-v1';
 const REMINDER_STATE_URL = './__mdm_reminder_state__.json';
 

@@ -310,11 +310,12 @@ function getCachedStats(){
         online: Math.max(1, parseInt(p.online)||1),
         today: Math.max(0, parseInt(p.today)||0),
         visitors: Math.max(0, parseInt(p.visitors)||0),
-        totalViews: Math.max(0, parseInt(p.totalViews)||0)
+        totalViews: Math.max(0, parseInt(p.totalViews)||0),
+        downloads: Math.max(0, parseInt(p.downloads)||0)
       };
     }
   }catch(e){}
-  return {online: 1, today: 0, visitors: 0, totalViews: 0};
+  return {online: 1, today: 0, visitors: 0, totalViews: 0, downloads: 0};
 }
 
 let liveStats = getCachedStats();
@@ -328,11 +329,80 @@ function updateVisitorBarDOM(){
   const elT = document.getElementById('stat_today');
   const elV = document.getElementById('stat_visitors');
   const elW = document.getElementById('stat_views');
+  const elD = document.getElementById('stat_downloads');
   if(elO) elO.textContent = liveStats.online;
   if(elT) elT.textContent = liveStats.today;
   if(elV) elV.textContent = liveStats.visitors;
   if(elW) elW.textContent = liveStats.totalViews;
+  if(elD) elD.textContent = liveStats.downloads;
 }
+
+async function trackDownloadEvent(fileType, fileName){
+  try{
+    const nowStr = new Date().toLocaleString('en-IN', {timeZone:'Asia/Kolkata'});
+    const rawLog = localStorage.getItem('mdm_download_log_v1');
+    const logArr = rawLog ? JSON.parse(rawLog) : [];
+    logArr.unshift({time: nowStr, type: fileType || 'File', file: fileName || '', admin: isAdminMode() ? 'Admin' : 'User'});
+    localStorage.setItem('mdm_download_log_v1', JSON.stringify(logArr.slice(0, 60)));
+  }catch(e){}
+
+  // एडमिन डिवाइस से पब्लिक डाउनलोड गिनती नहीं बढ़ेगी
+  if(isAdminMode()) return;
+
+  liveStats.downloads = Math.max(0, liveStats.downloads) + 1;
+  saveCachedStats();
+  updateVisitorBarDOM();
+
+  if(navigator.onLine){
+    try{
+      const dVal = await hitCounterApi('total-downloads', true);
+      liveStats.downloads = Math.max(liveStats.downloads, dVal);
+      saveCachedStats();
+      updateVisitorBarDOM();
+    }catch(e){}
+  }
+}
+
+window._downloadStatsCSV = function(){
+  try{
+    const nowIST = new Date().toLocaleString('en-IN', {timeZone:'Asia/Kolkata'});
+    const lines = [
+      '\uFEFF"MDM Calculator — Live Analytics Report"',
+      `"Generated At (IST)","${nowIST}"`,
+      '',
+      '"Metric","Count"',
+      `"Online (Active 5 min)",${liveStats.online}`,
+      `"Today Visitors",${liveStats.today}`,
+      `"Total Unique Visitors",${liveStats.visitors}`,
+      `"Total Views",${liveStats.totalViews}`,
+      `"Total Downloads",${liveStats.downloads}`
+    ];
+    try{
+      const rawLog = localStorage.getItem('mdm_download_log_v1');
+      const logArr = rawLog ? JSON.parse(rawLog) : [];
+      if(logArr.length){
+        lines.push('', '"Recent Download History (This Device)"', '"Date & Time","Type","File Name","Role"');
+        logArr.forEach(item => {
+          const escC = v => '"' + String(v||'').replace(/"/g, '""') + '"';
+          lines.push([escC(item.time), escC(item.type), escC(item.file), escC(item.admin)].join(','));
+        });
+      }
+    }catch(e){}
+    const blob = new Blob([lines.join('\r\n')], {type: 'text/csv;charset=utf-8;'});
+    const fname = `MDM_Online_Visitors_Views_Downloads_${getISTDateKey()}.csv`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showInAppPushNotification('आंकड़े CSV फ़ाइल डाउनलोड हो गई', `${fname} • Online: ${liveStats.online}, Visitors: ${liveStats.visitors}, Views: ${liveStats.totalViews}, Downloads: ${liveStats.downloads}`);
+  }catch(e){
+    showToast('रिपोर्ट डाउनलोड में त्रुटि');
+  }
+};
 
 async function hitCounterApi(key, increment){
   const url = `https://api.counterapi.dev/v1/${COUNTER_NS}/${encodeURIComponent(key)}${increment ? '/up' : ''}`;
@@ -404,16 +474,18 @@ async function refreshLiveStats(isInitialBoot){
   }
 
   try{
-    const [oVal, tVal, vVal, wVal] = await Promise.all([
+    const [oVal, tVal, vVal, wVal, dVal] = await Promise.all([
       hitCounterApi('online-' + bucket, needOnlineInc),
       hitCounterApi('today-' + todayKey, needTodayInc),
       hitCounterApi('unique-visitors', needVisitorInc),
-      hitCounterApi('total-views', needViewInc)
+      hitCounterApi('total-views', needViewInc),
+      hitCounterApi('total-downloads', false)
     ]);
     liveStats.online = Math.max(1, oVal);
     liveStats.today = Math.max(0, tVal);
     liveStats.visitors = Math.max(0, vVal);
     liveStats.totalViews = Math.max(vVal, wVal);
+    liveStats.downloads = Math.max(0, dVal);
     saveCachedStats();
     updateVisitorBarDOM();
   }catch(e){
@@ -1030,6 +1102,7 @@ window._downloadCalendarReminderICS = function(){
   a.click();
   a.remove();
   setTimeout(()=>URL.revokeObjectURL(url), 1500);
+  trackDownloadEvent('ICS Calendar', 'MDM_12PM_Reminder_WorkingDays.ics');
   showToast(`${added} कार्य-दिवसों का 12:00 PM कैलेंडर रिमाइंडर डाउनलोड ✓`);
 };
 
@@ -1534,14 +1607,16 @@ function renderHome(){
       </a>
 
       ${isAdminMode() ? `
-      <div class="visitor-bar" aria-label="Visitor Statistics">
+      <div class="visitor-bar" aria-label="Visitor Statistics" onclick="window._go('more')" style="cursor:pointer;" title="आंकड़े रिपोर्ट डाउनलोड करने हेतु टैप करें">
         <span><span class="v-dot"></span>Online: <b id="stat_online">${liveStats.online}</b></span>
         <span class="v-sep">|</span>
         <span>Today: <b id="stat_today">${liveStats.today}</b></span>
         <span class="v-sep">|</span>
         <span>Visitors: <b id="stat_visitors">${liveStats.visitors}</b></span>
         <span class="v-sep">|</span>
-        <span>Total Views: <b id="stat_views">${liveStats.totalViews}</b></span>
+        <span>Views: <b id="stat_views">${liveStats.totalViews}</b></span>
+        <span class="v-sep">|</span>
+        <span>Downloads: <b id="stat_downloads">${liveStats.downloads}</b></span>
       </div>` : ''}
     </div>
     ${bottomNavHtml()}`;
@@ -2931,21 +3006,26 @@ function renderMore(){
       ${isAdminMode() ? `
       <div class="card" style="border:2px solid var(--header-bg);">
         <div class="row-between" style="margin-bottom:8px;">
-          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v56</span></div>
+          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v57</span></div>
           <div class="row" style="gap:6px;">
             <button type="button" class="btn btn-soft btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="refreshLiveStats(false);showToast('आंकड़े रिफ़्रेश हो गए ✓');">🔄</button>
             <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11.5px;" onclick="window._setAdminMode(false)">बंद करें</button>
           </div>
         </div>
-        <div class="visitor-bar" style="margin-top:4px;">
+        <div class="visitor-bar" style="margin-top:4px;margin-bottom:8px;">
           <span><span class="v-dot"></span>Online: <b id="stat_online">${liveStats.online}</b></span>
           <span class="v-sep">|</span>
           <span>Today: <b id="stat_today">${liveStats.today}</b></span>
           <span class="v-sep">|</span>
           <span>Visitors: <b id="stat_visitors">${liveStats.visitors}</b></span>
           <span class="v-sep">|</span>
-          <span>Total Views: <b id="stat_views">${liveStats.totalViews}</b></span>
+          <span>Views: <b id="stat_views">${liveStats.totalViews}</b></span>
+          <span class="v-sep">|</span>
+          <span>Downloads: <b id="stat_downloads">${liveStats.downloads}</b></span>
         </div>
+        <button type="button" class="btn btn-soft btn-sm" style="width:100%;border-color:#16a34a;color:#15803d;background:#f0fdf4;" onclick="window._downloadStatsCSV()">
+          📥 Online / Visitors / Views / Downloads रिपोर्ट डाउनलोड (.csv)
+        </button>
       </div>` : ''}
       <div class="card">
         <div class="row-between" style="margin-bottom:8px;">
@@ -3190,11 +3270,13 @@ window._exportBackup = function(){
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `MDM_Calculator_Backup_${toISODate(new Date())}.json`;
+  const bName = `MDM_Calculator_Backup_${toISODate(new Date())}.json`;
+  a.download = bName;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(()=>URL.revokeObjectURL(url), 1500);
+  trackDownloadEvent('JSON Backup', bName);
   showToast('बैकअप डाउनलोड हो गया ✓');
 };
 
@@ -4756,6 +4838,8 @@ function _triggerBlobDownload(blob, filename){
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  const ext = (filename || '').split('.').pop().toUpperCase() || 'FILE';
+  trackDownloadEvent(ext, filename);
 }
 
 // 1. संपूर्ण 9-Sheet आपस में लिंक्ड A4 Excel Workbook जनरेटर (Entry_Form सहित)
@@ -5925,6 +6009,7 @@ window._downloadA4PDF = async function(filename){
       pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
     }
     pdf.save(filename);
+    trackDownloadEvent('PDF', filename);
     showToast('A4 PDF डाउनलोड हो गई ✓');
   }catch(e){
     showToast('ऑफ़लाइन मोड में "प्रिंट / Save PDF" का उपयोग करें');
