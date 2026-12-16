@@ -230,7 +230,7 @@ const STORE_KEY = 'mdm_calculator_bluepink_v1';
 
 // ====== लाइव यूज़र गिनती (Online | Today | Visitors | Total Views) + GA4 ======
 const GA_MEASUREMENT_ID = ''; // वैकल्पिक: अपना Google Analytics 4 ID ('G-XXXXXXXXXX') डाल सकते हैं
-const COUNTER_NS = 'gups-tkd-mdm-calculator';
+const COUNTER_NS = 'gups-tkd-mdm-v2';
 const ADMIN_PIN = '2026';
 
 function isAdminMode(){
@@ -293,24 +293,24 @@ function getISTDateKey(){
 
 function getCachedStats(){
   try{
-    const raw = localStorage.getItem('mdm_live_stats_v2');
+    const raw = localStorage.getItem('mdm_live_stats_v3');
     if(raw){
       const p = JSON.parse(raw);
       return {
         online: Math.max(1, parseInt(p.online)||1),
-        today: Math.max(1, parseInt(p.today)||1),
-        visitors: Math.max(1, parseInt(p.visitors)||1),
-        totalViews: Math.max(1, parseInt(p.totalViews)||1)
+        today: Math.max(0, parseInt(p.today)||0),
+        visitors: Math.max(0, parseInt(p.visitors)||0),
+        totalViews: Math.max(0, parseInt(p.totalViews)||0)
       };
     }
   }catch(e){}
-  return {online: 1, today: 1, visitors: 1, totalViews: 1};
+  return {online: 1, today: 0, visitors: 0, totalViews: 0};
 }
 
 let liveStats = getCachedStats();
 
 function saveCachedStats(){
-  try{ localStorage.setItem('mdm_live_stats_v2', JSON.stringify(liveStats)); }catch(e){}
+  try{ localStorage.setItem('mdm_live_stats_v3', JSON.stringify(liveStats)); }catch(e){}
 }
 
 function updateVisitorBarDOM(){
@@ -327,6 +327,7 @@ function updateVisitorBarDOM(){
 async function hitCounterApi(key, increment){
   const url = `https://api.counterapi.dev/v1/${COUNTER_NS}/${encodeURIComponent(key)}${increment ? '/up' : ''}`;
   const resp = await fetch(url, {cache: 'no-store'});
+  if(!increment && (resp.status === 400 || resp.status === 404)) return 0;
   if(!resp.ok) throw new Error('counter_err');
   const data = await resp.json();
   const val = (typeof data.count === 'number') ? data.count : (typeof data.value === 'number' ? data.value : NaN);
@@ -344,9 +345,9 @@ async function refreshLiveStats(isInitialBoot){
   let needVisitorInc = false;
   if(!admin){
     try{
-      if(!localStorage.getItem('mdm_v_counted_v2')){
+      if(!localStorage.getItem('mdm_v_counted_v3')){
         needVisitorInc = true;
-        localStorage.setItem('mdm_v_counted_v2', '1');
+        localStorage.setItem('mdm_v_counted_v3', '1');
       }
     }catch(e){}
   }
@@ -354,9 +355,9 @@ async function refreshLiveStats(isInitialBoot){
   let needTodayInc = false;
   if(!admin){
     try{
-      if(localStorage.getItem('mdm_t_counted_v2') !== todayKey){
+      if(localStorage.getItem('mdm_t_counted_v3') !== todayKey){
         needTodayInc = true;
-        localStorage.setItem('mdm_t_counted_v2', todayKey);
+        localStorage.setItem('mdm_t_counted_v3', todayKey);
       }
     }catch(e){}
   }
@@ -365,9 +366,9 @@ async function refreshLiveStats(isInitialBoot){
   if(!admin && isInitialBoot && !window._viewsCounted){
     window._viewsCounted = true;
     try{
-      if(localStorage.getItem('mdm_w_counted_v2') !== todayKey){
+      if(localStorage.getItem('mdm_w_counted_v3') !== todayKey){
         needViewInc = true;
-        localStorage.setItem('mdm_w_counted_v2', todayKey);
+        localStorage.setItem('mdm_w_counted_v3', todayKey);
       }
     }catch(e){}
   }
@@ -375,9 +376,9 @@ async function refreshLiveStats(isInitialBoot){
   let needOnlineInc = false;
   if(!admin){
     try{
-      if(localStorage.getItem('mdm_o_bucket_v2') !== String(bucket)){
+      if(localStorage.getItem('mdm_o_bucket_v3') !== String(bucket)){
         needOnlineInc = true;
-        localStorage.setItem('mdm_o_bucket_v2', String(bucket));
+        localStorage.setItem('mdm_o_bucket_v3', String(bucket));
       }
     }catch(e){}
   }
@@ -397,12 +398,12 @@ async function refreshLiveStats(isInitialBoot){
       hitCounterApi('online-' + bucket, needOnlineInc),
       hitCounterApi('today-' + todayKey, needTodayInc),
       hitCounterApi('unique-visitors', needVisitorInc),
-      hitCounterApi('total-views-v2', needViewInc)
+      hitCounterApi('total-views', needViewInc)
     ]);
     liveStats.online = Math.max(1, oVal);
-    liveStats.today = Math.max(1, tVal);
-    liveStats.visitors = Math.max(1, vVal);
-    liveStats.totalViews = Math.max(1, vVal, wVal);
+    liveStats.today = Math.max(0, tVal);
+    liveStats.visitors = Math.max(0, vVal);
+    liveStats.totalViews = Math.max(vVal, wVal);
     saveCachedStats();
     updateVisitorBarDOM();
   }catch(e){
@@ -510,6 +511,7 @@ function defaultState(){
   return {
     onboarded: false,
     theme: 'navy_orange',
+    reminder12pm: true,
     school: {
       name: '',
       mdmCode: '',
@@ -617,11 +619,24 @@ const todayObj = new Date();
 let activeYear = todayObj.getFullYear();
 let activeMonth = todayObj.getMonth(); // 0..11
 let entryDateStr = toISODate(todayObj);
+try{
+  const uspOpen = new URLSearchParams(window.location.search);
+  if(uspOpen.get('open') === 'entry'){
+    route = 'entry';
+    entryDateStr = toISODate(new Date());
+    if(window.history && window.history.replaceState){
+      uspOpen.delete('open');
+      const cleanQ = uspOpen.toString();
+      window.history.replaceState({}, '', window.location.pathname + (cleanQ ? '?' + cleanQ : ''));
+    }
+  }
+}catch(e){}
 let stockTab = 'txn'; // 'txn' | 'opening'
 let editStockTxnId = null;
 
 function saveState(){
   try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
+  try{ if(typeof syncReminderToSW === 'function') syncReminderToSW(); }catch(e){}
 }
 
 function toISODate(d){
@@ -681,6 +696,304 @@ function getHolidayForDate(iso){
   }
   return null;
 }
+
+// ====== 12:00 PM दैनिक रिमाइंडर नोटिफिकेशन (एप्प बंद होने पर भी सक्रिय + अवकाश के दिन पूर्णतः बंद) ======
+const REMINDER_MSG_12PM = 'आपने अभी तक मिड डे मील के डाटा मोबाइल एप्प (ऑफलाइन) पर दर्ज नही किया, दर्ज करें।';
+let _reminder12Timer = null;
+let _deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _deferredInstallPrompt = e;
+  if(route === 'more') render();
+});
+
+window._installPWAApp = async function(){
+  if(_deferredInstallPrompt){
+    try{
+      _deferredInstallPrompt.prompt();
+      const choice = await _deferredInstallPrompt.userChoice;
+      _deferredInstallPrompt = null;
+      if(choice && choice.outcome === 'accepted'){
+        showToast('ऐप इंस्टॉल हो रहा है ✓');
+        registerBackgroundReminderSync();
+      }
+      render();
+      return;
+    }catch(e){}
+  }
+  showToast('ब्राउज़र के ऊपर दाएँ ⋮ मेनू से "Add to Home screen / Install app" चुनें');
+};
+
+function isWorkingDayWithoutEntry(dt){
+  const d = dt || new Date();
+  if(d.getDay() === 0) return false; // रविवार अवकाश
+  const iso = toISODate(d);
+  if(getHolidayForDate(iso)) return false; // शिविरा पंचांग / राजपत्रित / लंबा / स्थानीय / भोजन बंद अवकाश
+  if(state.entries && state.entries[iso]) return false; // आज की एंट्री पहले ही दर्ज हो चुकी है
+  const meta = state.monthlyMeta && state.monthlyMeta[monthKey(d.getFullYear(), d.getMonth())];
+  if(meta && meta.locked) return false; // माह लॉक है
+  return true;
+}
+
+function getNextWorkingDay12PM(fromDate){
+  const base = fromDate ? new Date(fromDate.getTime()) : new Date();
+  for(let offset = 0; offset <= 90; offset++){
+    const cand = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, 12, 0, 0, 0);
+    if(cand.getTime() <= base.getTime()) continue;
+    if(isWorkingDayWithoutEntry(cand)){
+      return cand;
+    }
+  }
+  return null;
+}
+
+async function registerBackgroundReminderSync(){
+  try{
+    if(!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.ready;
+    if(!reg) return;
+    if('periodicSync' in reg){
+      try{
+        const status = await navigator.permissions.query({ name: 'periodic-background-sync' });
+        if(status.state === 'granted'){
+          await reg.periodicSync.register('mdm-daily-12pm-check', { minInterval: 30 * 60 * 1000 });
+        }
+      }catch(e){
+        try{ await reg.periodicSync.register('mdm-daily-12pm-check', { minInterval: 30 * 60 * 1000 }); }catch(e2){}
+      }
+    }
+    if('sync' in reg){
+      try{ await reg.sync.register('mdm-reminder-sync'); }catch(e){}
+    }
+  }catch(e){}
+}
+
+async function syncReminderToSW(){
+  try{
+    if(!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.ready;
+    if(!reg || !reg.active) return;
+    const enabled = state.reminder12pm !== false;
+    const nextTrigger = enabled ? getNextWorkingDay12PM(new Date()) : null;
+    const lockedMonths = Object.keys(state.monthlyMeta || {}).filter(k => state.monthlyMeta[k] && state.monthlyMeta[k].locked);
+    let notifiedDate = '';
+    try{ notifiedDate = localStorage.getItem('mdm_12pm_notified_v1') || ''; }catch(e){}
+    reg.active.postMessage({
+      type: 'SYNC_REMINDER_CONFIG',
+      enabled: enabled,
+      message: REMINDER_MSG_12PM,
+      nextTimestamp: nextTrigger ? nextTrigger.getTime() : null,
+      nextIso: nextTrigger ? toISODate(nextTrigger) : null,
+      holidays: (state.holidays || []).map(h => ({start: h.start, end: h.end})),
+      entriesKeys: Object.keys(state.entries || {}),
+      lockedMonths: lockedMonths,
+      notifiedDate: notifiedDate
+    });
+    if(enabled && 'Notification' in window && Notification.permission === 'granted'){
+      registerBackgroundReminderSync();
+    }
+  }catch(e){}
+}
+
+async function showSystemReminderNotification(tagSuffix, customBody){
+  const body = customBody || REMINDER_MSG_12PM;
+  const title = 'MDM Calculator — दैनिक रिमाइंडर';
+  const opts = {
+    body: body,
+    icon: './icon.png',
+    badge: './icon.png',
+    tag: 'mdm-12pm-reminder-' + (tagSuffix || toISODate(new Date())),
+    renotify: true,
+    requireInteraction: true,
+    vibrate: [200, 100, 200],
+    data: { url: './?open=entry' }
+  };
+  try{
+    if('serviceWorker' in navigator){
+      const reg = await navigator.serviceWorker.ready;
+      if(reg && typeof reg.showNotification === 'function'){
+        await reg.showNotification(title, opts);
+        return true;
+      }
+    }
+  }catch(e){}
+  try{
+    if('Notification' in window && Notification.permission === 'granted'){
+      const n = new Notification(title, opts);
+      n.onclick = function(){
+        try{ window.focus(); }catch(e){}
+        window._go('entry', toISODate(new Date()));
+        n.close();
+      };
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+
+function showInApp12PMReminderModal(todayISO){
+  const modalRoot = document.getElementById('modal-root');
+  if(!modalRoot || modalRoot.innerHTML.trim() !== '') return;
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop modal-center" onclick="if(event.target===this)window._closeModal()">
+      <div class="modal-sheet" style="border-top:5px solid var(--btn-bg);">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div class="bold" style="font-size:17px;color:var(--blue-dark);">⏰ 12:00 PM दैनिक रिमाइंडर</div>
+          <span class="badge badge-warn">${fmtDateIN(todayISO)}</span>
+        </div>
+        <div style="background:var(--grad-soft);border:1.5px solid var(--soft-border);border-radius:12px;padding:13px;font-size:14.5px;font-weight:700;line-height:1.55;color:var(--text);margin-bottom:14px;">
+          ${esc(REMINDER_MSG_12PM)}
+        </div>
+        <div class="grid2">
+          <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="window._closeModal()">बाद में</button>
+          <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="window._closeModal();window._go('entry','${todayISO}');">📝 अभी दर्ज करें</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function check12PMReminder(){
+  try{
+    if(state.reminder12pm === false) return;
+    const now = new Date();
+    // अवकाश या रविवार या पहले से दर्ज होने पर किसी भी तरह का कोई मैसेज नहीं देना
+    if(!isWorkingDayWithoutEntry(now)) return;
+
+    const todayISO = toISODate(now);
+    const noonToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+
+    if(now.getTime() < noonToday.getTime()){
+      clearTimeout(_reminder12Timer);
+      const msUntilNoon = noonToday.getTime() - now.getTime();
+      if(msUntilNoon > 0 && msUntilNoon <= 12 * 3600 * 1000){
+        _reminder12Timer = setTimeout(()=>{ check12PMReminder(); }, msUntilNoon + 300);
+      }
+      return;
+    }
+
+    // 12:00 PM या उसके बाद: यदि आज रिमाइंडर नहीं गया है तो भेजें
+    if(localStorage.getItem('mdm_12pm_notified_v1') === todayISO) return;
+    localStorage.setItem('mdm_12pm_notified_v1', todayISO);
+    syncReminderToSW();
+
+    if('Notification' in window && Notification.permission === 'granted'){
+      showSystemReminderNotification(todayISO, REMINDER_MSG_12PM);
+    }
+    if(document.visibilityState === 'visible'){
+      showInApp12PMReminderModal(todayISO);
+    }
+  }catch(e){}
+}
+
+window._requestReminderPermission = async function(silent){
+  if(!('Notification' in window)){
+    if(!silent) showToast('इस ब्राउज़र में सिस्टम नोटिफिकेशन समर्थित नहीं है');
+    return 'unsupported';
+  }
+  if(Notification.permission === 'granted'){
+    state.reminder12pm = true;
+    saveState();
+    await registerBackgroundReminderSync();
+    if(!silent) showToast('नोटिफिकेशन अनुमति पहले से चालू है ✓');
+    render();
+    check12PMReminder();
+    return 'granted';
+  }
+  if(Notification.permission === 'denied'){
+    if(!silent) showToast('ब्राउज़र सेटिंग से नोटिफिकेशन Allow करें');
+    return 'denied';
+  }
+  try{
+    const res = await Notification.requestPermission();
+    if(res === 'granted'){
+      state.reminder12pm = true;
+      saveState();
+      await registerBackgroundReminderSync();
+      if(!silent) showToast('12:00 PM रिमाइंडर नोटिफिकेशन चालू हो गया ✓');
+      check12PMReminder();
+    } else if(!silent){
+      showToast('नोटिफिकेशन अनुमति नहीं दी गई');
+    }
+    if(!silent) render();
+    return res;
+  }catch(e){
+    return 'default';
+  }
+};
+
+window._toggleReminder12pm = async function(checked){
+  state.reminder12pm = !!checked;
+  saveState();
+  if(checked && 'Notification' in window && Notification.permission === 'default'){
+    await window._requestReminderPermission(false);
+    return;
+  }
+  if(checked) await registerBackgroundReminderSync();
+  showToast(checked ? '12:00 PM दैनिक रिमाइंडर चालू ✓' : '12:00 PM दैनिक रिमाइंडर बंद');
+  render();
+  if(checked) check12PMReminder();
+};
+
+window._testReminderNotification = async function(){
+  if('Notification' in window && Notification.permission === 'default'){
+    await window._requestReminderPermission(true);
+  }
+  if('Notification' in window && Notification.permission === 'granted'){
+    await showSystemReminderNotification('test-' + Date.now(), REMINDER_MSG_12PM);
+    showToast('टेस्ट नोटिफिकेशन भेजा गया ✓');
+  } else {
+    showInApp12PMReminderModal(toISODate(new Date()));
+  }
+};
+
+// फ़ोन के मूल कैलेंडर/अलार्म में अगले 90 कार्य-दिवसों (अवकाश व रविवार छोड़कर) का 12:00 PM अलर्ट जोड़ने हेतु .ics फ़ाइल
+window._downloadCalendarReminderICS = function(){
+  const now = new Date();
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//MDM Calculator//12PM Working Day Reminder//HI',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH'
+  ];
+  let added = 0;
+  for(let offset = 0; offset <= 120 && added < 90; offset++){
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 12, 0, 0, 0);
+    if(d.getDay() === 0) continue; // रविवार छोड़ें
+    const iso = toISODate(d);
+    if(getHolidayForDate(iso)) continue; // सभी अवकाश छोड़ें
+    const ymd = iso.replace(/-/g, '');
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:mdm-12pm-${ymd}@gups-tkd.github.io`,
+      `DTSTAMP:${ymd}T063000Z`,
+      `DTSTART;TZID=Asia/Kolkata:${ymd}T120000`,
+      `DTEND;TZID=Asia/Kolkata:${ymd}T120500`,
+      `SUMMARY:⏰ MDM डेटा दर्ज करें (12:00 PM)`,
+      `DESCRIPTION:${REMINDER_MSG_12PM}`,
+      'BEGIN:VALARM',
+      'TRIGGER:PT0S',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${REMINDER_MSG_12PM}`,
+      'END:VALARM',
+      'END:VEVENT'
+    );
+    added++;
+  }
+  lines.push('END:VCALENDAR');
+  const blob = new Blob([lines.join('
+')], {type: 'text/calendar;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'MDM_12PM_Reminder_WorkingDays.ics';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1500);
+  showToast(`${added} कार्य-दिवसों का 12:00 PM कैलेंडर रिमाइंडर डाउनलोड ✓`);
+};
 
 function getMonthRates(y, m){
   const mk = monthKey(y, m);
@@ -1109,7 +1422,7 @@ function renderHome(){
       </div>
       <div class="row" style="gap:6px;flex-shrink:0;">
         <button class="icon-btn" title="थीम बदलें" onclick="window._toggleTheme()">🎨</button>
-        <button class="pill-btn" onclick="window._go('entry','${todayISO}')">＋ आज की एंट्री</button>
+        <button class="pill-btn" onclick="if('Notification' in window && Notification.permission==='default')window._requestReminderPermission(true);window._go('entry','${todayISO}')">＋ आज की एंट्री</button>
       </div>
     </div>
     <div class="page home-page">
@@ -1157,7 +1470,7 @@ function renderHome(){
       </div>
 
       <div class="shortcut-grid">
-        <div class="shortcut" onclick="window._go('entry','${todayISO}')"><div class="shortcut-ico" style="background:var(--blue-soft);color:var(--blue-dark);">📝</div>दैनिक एंट्री</div>
+        <div class="shortcut" onclick="if('Notification' in window && Notification.permission==='default')window._requestReminderPermission(true);window._go('entry','${todayISO}')"><div class="shortcut-ico" style="background:var(--blue-soft);color:var(--blue-dark);">📝</div>दैनिक एंट्री</div>
         <div class="shortcut" onclick="window._go('bulk')"><div class="shortcut-ico" style="background:var(--pink-soft);color:var(--pink-dark);">⚡</div>बल्क एंट्री</div>
         <div class="shortcut" onclick="window._go('register')"><div class="shortcut-ico" style="background:var(--blue-soft);color:var(--blue-dark);">📖</div>रजिस्टर</div>
         <div class="shortcut" onclick="window._go('stock')"><div class="shortcut-ico" style="background:var(--pink-soft);color:var(--pink-dark);">📦</div>स्टॉक व 1 अप्रैल</div>
@@ -2467,7 +2780,7 @@ function renderMore(){
       ${isAdminMode() ? `
       <div class="card" style="border:2px solid var(--header-bg);">
         <div class="row-between" style="margin-bottom:8px;">
-          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े</div>
+          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v48</span></div>
           <div class="row" style="gap:6px;">
             <button type="button" class="btn btn-soft btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="refreshLiveStats(false);showToast('आंकड़े रिफ़्रेश हो गए ✓');">🔄</button>
             <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11.5px;" onclick="window._setAdminMode(false)">बंद करें</button>
@@ -2508,6 +2821,37 @@ function renderMore(){
             <div class="small muted">PM POSHAN पोषण थीम</div>
           </button>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:6px;">
+          <div>
+            <div class="bold" style="color:var(--blue-dark);">🔔 12:00 PM दैनिक रिमाइंडर</div>
+            <div class="small muted">एप्प बंद होने पर भी कार्य-दिवस 12:00 PM पर सूचना</div>
+          </div>
+          <label class="switch"><input type="checkbox" ${state.reminder12pm!==false?'checked':''} onchange="window._toggleReminder12pm(this.checked)"><span class="slider"></span></label>
+        </div>
+        <div class="small muted" style="background:var(--blue-soft);padding:7px 9px;border-radius:9px;margin-bottom:8px;line-height:1.4;">
+          “आपने अभी तक मिड डे मील के डाटा मोबाइल एप्प (ऑफलाइन) पर दर्ज नही किया, दर्ज करें।”<br>
+          <span style="color:var(--ok);font-weight:700;">✓ अवकाश व रविवार के दिन कोई मैसेज नहीं आएगा।</span>
+        </div>
+        <div class="row-between" style="gap:8px;margin-bottom:8px;">
+          ${('Notification' in window) ? (
+            Notification.permission === 'granted'
+              ? `<span class="badge badge-ok">✓ नोटिफिकेशन अनुमति सक्रिय</span>`
+              : (Notification.permission === 'denied'
+                  ? `<span class="badge badge-err">⚠️ ब्राउज़र से ब्लॉक</span>`
+                  : `<button type="button" class="btn btn-primary btn-sm" onclick="window._requestReminderPermission(false)">🔔 अनुमति दें</button>`)
+          ) : `<span class="badge badge-warn">इन-ऐप रिमाइंडर सक्रिय</span>`}
+          <button type="button" class="btn btn-soft btn-sm" onclick="window._testReminderNotification()">🧪 टेस्ट करें</button>
+        </div>
+        ${!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ? `
+        <button type="button" class="btn btn-outline btn-sm" style="width:100%;margin-bottom:7px;" onclick="window._installPWAApp()">
+          📲 एप्प इंस्टॉल करें (बंद रहने पर बैकग्राउंड रिमाइंडर हेतु)
+        </button>` : ''}
+        <button type="button" class="btn btn-pink-soft btn-sm" style="width:100%;" onclick="window._downloadCalendarReminderICS()">
+          📅 फ़ोन कैलेंडर अलर्ट (.ics — सभी अवकाश छोड़कर)
+        </button>
       </div>
       <div class="card">
         <div class="list-item" onclick="window._go('setup',1)"><div class="row"><span>🏫</span><div><div class="bold">हमारा विद्यालय</div><div class="small muted">नाम, MDM कोड, नामांकन व बैंक विवरण</div></div></div><span>›</span></div>
@@ -3986,15 +4330,31 @@ document.addEventListener('wheel', function(e){
 render();
 initGoogleAnalytics();
 refreshLiveStats(true);
+check12PMReminder();
+syncReminderToSW();
 setInterval(()=>{
+  check12PMReminder();
   if(document.visibilityState === 'visible') refreshLiveStats(false);
-}, 60000);
+}, 30000);
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible') check12PMReminder();
+});
+window.addEventListener('focus', ()=>{ check12PMReminder(); });
 })();
 </script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      let swRefreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!swRefreshing) {
+          swRefreshing = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        reg.update().catch(() => {});
+      }).catch(() => {});
     });
   }
 </script>
