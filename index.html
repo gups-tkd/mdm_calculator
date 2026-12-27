@@ -768,6 +768,52 @@ window._formatAadhaarInput = function(el){
     cntEl.style.color = digits.length === 12 ? 'var(--ok)' : (digits.length > 0 ? 'var(--warn)' : 'var(--muted)');
   }
 };
+function cleanIndianMobile(v){
+  let d = String(v == null ? '' : v).replace(/\D/g, '');
+  if(d.length === 12 && d.startsWith('91') && /^[6-9]/.test(d.slice(2))) d = d.slice(2);
+  else if(d.length === 11 && d.startsWith('0') && /^[6-9]/.test(d.slice(1))) d = d.slice(1);
+  return d.slice(0, 10);
+}
+function isValidIndianMobile(v){
+  return /^[6-9]\d{9}$/.test(cleanIndianMobile(v));
+}
+window._formatMobileInput = function(el){
+  if(!el) return;
+  const rawDigits = String(el.value || '').replace(/\D/g, '');
+  let d = cleanIndianMobile(rawDigits);
+  let badStart = false;
+  if(d.length > 0 && !/^[6-9]/.test(d)){
+    badStart = true;
+    d = d.replace(/^[0-5]+/, '');
+  }
+  el.value = d;
+  if(d.length === 10 && /^[6-9]\d{9}$/.test(d)){
+    el.style.borderColor = 'var(--ok)';
+    el.setCustomValidity('');
+  } else if(d.length > 0 || badStart){
+    el.style.borderColor = 'var(--err)';
+    el.setCustomValidity('मोबाइल नंबर 6, 7, 8 या 9 से शुरू होने वाले कुल 10 अंकों का होना चाहिए');
+  } else {
+    el.style.borderColor = '';
+    el.setCustomValidity('');
+  }
+  const cntEl = document.getElementById(el.id + '_cnt');
+  if(cntEl){
+    if(badStart && d.length === 0){
+      cntEl.textContent = 'शुरुआती अंक 6, 7, 8 या 9 होना चाहिए';
+      cntEl.style.color = 'var(--err)';
+    } else if(d.length === 10){
+      cntEl.textContent = '✓ 10/10 मान्य';
+      cntEl.style.color = 'var(--ok)';
+    } else if(d.length > 0){
+      cntEl.textContent = `${d.length}/10 अंक (10 अंक पूरे करें)`;
+      cntEl.style.color = 'var(--warn)';
+    } else {
+      cntEl.textContent = '0/10 अंक (6-9 से शुरू)';
+      cntEl.style.color = 'var(--muted)';
+    }
+  }
+};
 function showToast(msg){
   const root = document.getElementById('toast-root');
   root.innerHTML = `<div class="toast">${esc(msg)}</div>`;
@@ -1472,8 +1518,20 @@ function renderSetup(){
       <div class="field"><label>बैंक का नाम / पता</label><input class="input" id="s_bank" value="${esc(s.bankName)}" placeholder="जैसे: SBI पीपाड़ शहर"></div>
       <div class="field"><label>खाता संख्या</label><input class="input" id="s_acc" value="${esc(s.accountNo)}" placeholder="बैंक खाता संख्या"></div>
       <div class="field"><label>IFSC कोड</label><input class="input" id="s_ifsc" value="${esc(s.ifsc)}" placeholder="जैसे: SBIN0031..."></div>
-      <div class="field"><label>मोबाइल नंबर</label><input type="tel" class="input" id="s_mob" value="${esc(s.mobile)}" placeholder="10 अंकों का नंबर"></div>
-      <div class="field"><label>WhatsApp नंबर</label><input type="tel" class="input" id="s_wa" value="${esc(s.whatsapp)}" placeholder="WhatsApp नंबर"></div>
+      <div class="field">
+        <div class="row-between" style="margin-bottom:4px;">
+          <label for="s_mob" style="margin:0;">मोबाइल नंबर</label>
+          <span id="s_mob_cnt" class="small bold" style="color:${isValidIndianMobile(s.mobile)?'var(--ok)':'var(--muted)'};">${isValidIndianMobile(s.mobile)?'✓ 10/10 मान्य':(cleanIndianMobile(s.mobile).length+'/10 अंक (6-9 से शुरू)')}</span>
+        </div>
+        <input type="tel" class="input" id="s_mob" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="${esc(cleanIndianMobile(s.mobile))}" placeholder="6, 7, 8 या 9 से शुरू (10 अंक)" oninput="window._formatMobileInput(this)">
+      </div>
+      <div class="field">
+        <div class="row-between" style="margin-bottom:4px;">
+          <label for="s_wa" style="margin:0;">WhatsApp नंबर</label>
+          <span id="s_wa_cnt" class="small bold" style="color:${isValidIndianMobile(s.whatsapp)?'var(--ok)':'var(--muted)'};">${isValidIndianMobile(s.whatsapp)?'✓ 10/10 मान्य':(cleanIndianMobile(s.whatsapp).length+'/10 अंक (6-9 से शुरू)')}</span>
+        </div>
+        <input type="tel" class="input" id="s_wa" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="${esc(cleanIndianMobile(s.whatsapp))}" placeholder="6, 7, 8 या 9 से शुरू (10 अंक)" oninput="window._formatMobileInput(this)">
+      </div>
       <div class="grid2" style="margin-top:10px;">
         <button class="btn btn-outline" onclick="window._go('setup',2)">← पीछे</button>
         <button class="btn btn-primary" onclick="window._saveSetupStep(3)">✓ सहेजें व पूर्ण करें</button>
@@ -1532,8 +1590,20 @@ window._saveSetupStep = function(step){
     state.school.bankName = (document.getElementById('s_bank').value||'').trim();
     state.school.accountNo = (document.getElementById('s_acc').value||'').trim();
     state.school.ifsc = (document.getElementById('s_ifsc').value||'').trim().toUpperCase();
-    state.school.mobile = (document.getElementById('s_mob').value||'').trim();
-    state.school.whatsapp = (document.getElementById('s_wa').value||'').trim();
+    const mobVal = cleanIndianMobile(document.getElementById('s_mob').value);
+    const waVal = cleanIndianMobile(document.getElementById('s_wa').value);
+    if(mobVal && !isValidIndianMobile(mobVal)){
+      showToast('मोबाइल नंबर 6, 7, 8 या 9 से शुरू होने वाले कुल 10 अंकों का होना चाहिए');
+      document.getElementById('s_mob').focus();
+      return;
+    }
+    if(waVal && !isValidIndianMobile(waVal)){
+      showToast('WhatsApp नंबर 6, 7, 8 या 9 से शुरू होने वाले कुल 10 अंकों का होना चाहिए');
+      document.getElementById('s_wa').focus();
+      return;
+    }
+    state.school.mobile = mobVal;
+    state.school.whatsapp = waVal;
     state.onboarded = true;
     saveState();
     showInAppPushNotification('विद्यालय विवरण एन्ट्री सफलतापूर्वक दर्ज कर ली', `${state.school.name || 'विद्यालय'}${state.school.bankName ? ' • बैंक: ' + state.school.bankName : ''}`);
@@ -3952,15 +4022,15 @@ function renderADCFEntry(){
         <div class="bold" style="color:var(--blue-dark);margin-bottom:8px;">8. Teacher Details (MDMS)</div>
         <div class="field"><label>Principal / Headmaster (Name, Mobile, Email)</label>
           <input id="ad_t1n" class="input" style="margin-bottom:6px;" value="${esc(d.t1Name)}" placeholder="नाम">
-          <div class="grid2"><input id="ad_t1m" class="input" value="${esc(d.t1Mob)}" placeholder="मोबाइल"><input id="ad_t1e" class="input" value="${esc(d.t1Email)}" placeholder="Email"></div>
+          <div class="grid2"><input type="tel" id="ad_t1m" class="input" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="${esc(cleanIndianMobile(d.t1Mob))}" placeholder="मोबाइल (6-9 से 10 अंक)" oninput="window._formatMobileInput(this)"><input id="ad_t1e" class="input" value="${esc(d.t1Email)}" placeholder="Email"></div>
         </div>
         <div class="field"><label>MDM Incharge (Name, Mobile, Email)</label>
           <input id="ad_t2n" class="input" style="margin-bottom:6px;" value="${esc(d.t2Name)}" placeholder="नाम">
-          <div class="grid2"><input id="ad_t2m" class="input" value="${esc(d.t2Mob)}" placeholder="मोबाइल"><input id="ad_t2e" class="input" value="${esc(d.t2Email)}" placeholder="Email"></div>
+          <div class="grid2"><input type="tel" id="ad_t2m" class="input" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="${esc(cleanIndianMobile(d.t2Mob))}" placeholder="मोबाइल (6-9 से 10 अंक)" oninput="window._formatMobileInput(this)"><input id="ad_t2e" class="input" value="${esc(d.t2Email)}" placeholder="Email"></div>
         </div>
         <div class="field" style="margin-bottom:0;"><label>Teacher (Name, Mobile, Email)</label>
           <input id="ad_t3n" class="input" style="margin-bottom:6px;" value="${esc(d.t3Name)}" placeholder="नाम">
-          <div class="grid2"><input id="ad_t3m" class="input" value="${esc(d.t3Mob)}" placeholder="मोबाइल"><input id="ad_t3e" class="input" value="${esc(d.t3Email)}" placeholder="Email"></div>
+          <div class="grid2"><input type="tel" id="ad_t3m" class="input" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="${esc(cleanIndianMobile(d.t3Mob))}" placeholder="मोबाइल (6-9 से 10 अंक)" oninput="window._formatMobileInput(this)"><input id="ad_t3e" class="input" value="${esc(d.t3Email)}" placeholder="Email"></div>
         </div>
       </div>
 
@@ -4018,9 +4088,20 @@ window._saveADCFEntry = function(fy, openPdf){
   d.heightTool = g('ad_h'); d.heightYr = g('ad_hyr');
   d.water = g('ad_wat'); d.toilet = g('ad_toi');
   d.electricity = g('ad_ele'); d.sng = g('ad_sng'); d.swh = g('ad_swh');
-  d.t1Name = g('ad_t1n'); d.t1Mob = g('ad_t1m'); d.t1Email = g('ad_t1e');
-  d.t2Name = g('ad_t2n'); d.t2Mob = g('ad_t2m'); d.t2Email = g('ad_t2e');
-  d.t3Name = g('ad_t3n'); d.t3Mob = g('ad_t3m'); d.t3Email = g('ad_t3e');
+  const t1m = cleanIndianMobile(g('ad_t1m'));
+  const t2m = cleanIndianMobile(g('ad_t2m'));
+  const t3m = cleanIndianMobile(g('ad_t3m'));
+  for(const [id, val, lbl] of [['ad_t1m',t1m,'Principal/HM'],['ad_t2m',t2m,'MDM Incharge'],['ad_t3m',t3m,'Teacher']]){
+    if(val && !isValidIndianMobile(val)){
+      showToast(`${lbl} मोबाइल नंबर 6, 7, 8 या 9 से शुरू होने वाले कुल 10 अंकों का होना चाहिए`);
+      const el = document.getElementById(id);
+      if(el) el.focus();
+      return;
+    }
+  }
+  d.t1Name = g('ad_t1n'); d.t1Mob = t1m; d.t1Email = g('ad_t1e');
+  d.t2Name = g('ad_t2n'); d.t2Mob = t2m; d.t2Email = g('ad_t2e');
+  d.t3Name = g('ad_t3n'); d.t3Mob = t3m; d.t3Email = g('ad_t3e');
   d.utensilCook = g('ad_uc'); d.utensilCookYr = g('ad_ucyr');
   d.utensilEat = g('ad_ue'); d.utensilEatSrc = g('ad_uesrc');
   d.kcsStatus = g('ad_kcs'); d.kcsYr = g('ad_kcsyr'); d.kcsUse = g('ad_kcsuse');
