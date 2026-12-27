@@ -616,7 +616,7 @@ function defaultState(){
     cooks: {
       defaultCount: 1,
       defaultRate: 2467,
-      list: [] // {id, name, gender, category, bpl, paymentMode, honorarium}
+      list: [] // {id, name, gender, category, aadhaar, bpl, paymentMode, honorarium}
     },
     openingBalance: {
       fy: getFY(now),
@@ -665,6 +665,12 @@ function loadState(){
       monthlyMeta: parsed.monthlyMeta || {},
       adcf: parsed.adcf || {}
     };
+    if(Array.isArray(merged.cooks.list)){
+      merged.cooks.list = merged.cooks.list.map(c => ({
+        ...c,
+        aadhaar: String(c && c.aadhaar ? c.aadhaar : '').replace(/\D/g, '').slice(0, 12)
+      }));
+    }
     if(merged.rates.oilP === 4.5) merged.rates.oilP = 5;
     if(merged.rates.oilU === 6.75) merged.rates.oilU = 7.5;
     recalcAllStock(merged);
@@ -744,6 +750,24 @@ function esc(s){
 function num(v){ const n = parseFloat(v); return isNaN(n) ? 0 : n; }
 function f3(v){ return (num(v)).toFixed(3); }
 function f2(v){ return (num(v)).toFixed(2); }
+function cleanAadhaar(v){
+  return String(v == null ? '' : v).replace(/\D/g, '').slice(0, 12);
+}
+function formatAadhaar(v){
+  const d = cleanAadhaar(v);
+  if(!d) return '';
+  return d.replace(/(\d{4})(?=\d)/g, '$1 ');
+}
+window._formatAadhaarInput = function(el){
+  if(!el) return;
+  const digits = cleanAadhaar(el.value);
+  el.value = formatAadhaar(digits);
+  const cntEl = document.getElementById(el.id + '_cnt');
+  if(cntEl){
+    cntEl.textContent = `${digits.length}/12 अंक`;
+    cntEl.style.color = digits.length === 12 ? 'var(--ok)' : (digits.length > 0 ? 'var(--warn)' : 'var(--muted)');
+  }
+};
 function showToast(msg){
   const root = document.getElementById('toast-root');
   root.innerHTML = `<div class="toast">${esc(msg)}</div>`;
@@ -3212,12 +3236,29 @@ function renderCooks(){
           <input id="ck_name" class="input" placeholder="नाम (जैसे: गीता)">
           <select id="ck_cat" class="input"><option>OBC</option><option>SC</option><option>ST</option><option>GEN</option></select>
         </div>
+        <div class="field" style="margin-bottom:10px;">
+          <div class="row-between" style="margin-bottom:4px;">
+            <label for="ck_aadhaar" style="margin:0;">आधार कार्ड संख्या (12 अंक — UC पेज-2 में ऑटो-सिंक)</label>
+            <span id="ck_aadhaar_cnt" class="small bold muted">0/12 अंक</span>
+          </div>
+          <input type="tel" id="ck_aadhaar" class="input" inputmode="numeric" maxlength="14" placeholder="12 अंकों का आधार नंबर दर्ज करें" oninput="window._formatAadhaarInput(this)">
+        </div>
         <button class="btn btn-soft" style="margin-bottom:10px;" onclick="window._addCook()">＋ हेल्पर जोड़ें</button>
-        ${state.cooks.list.map(c=>`
+        ${state.cooks.list.map(c=>{
+          const aaFmt = formatAadhaar(c.aadhaar);
+          return `
           <div class="list-item" style="cursor:default;">
-            <div><div class="bold">${esc(c.name)}</div><div class="small muted">श्रेणी: ${esc(c.category)} • ₹${state.cooks.defaultRate}/माह</div></div>
-            <button class="btn btn-danger btn-sm" onclick="window._delCook('${c.id}')">✕</button>
-          </div>`).join('') || '<div class="muted small">कोई नाम दर्ज नहीं है।</div>'}
+            <div style="min-width:0;">
+              <div class="bold">${esc(c.name)}</div>
+              <div class="small muted">श्रेणी: ${esc(c.category)} • ₹${state.cooks.defaultRate}/माह</div>
+              <div class="small" style="margin-top:2px;">🪪 आधार नं.: ${aaFmt ? `<b style="color:var(--blue-dark);letter-spacing:0.4px;">${esc(aaFmt)}</b>` : `<span style="color:var(--warn);font-weight:700;">दर्ज नहीं (✏️ से जोड़ें)</span>`}</div>
+            </div>
+            <div class="row" style="gap:6px;flex-shrink:0;">
+              <button class="btn btn-soft btn-sm" title="संपादित करें / आधार जोड़ें" onclick="window._editCook('${c.id}')">✏️</button>
+              <button class="btn btn-danger btn-sm" title="हटाएँ" onclick="window._delCook('${c.id}')">✕</button>
+            </div>
+          </div>`;
+        }).join('') || '<div class="muted small">कोई नाम दर्ज नहीं है।</div>'}
       </div>
     </div>`;
 }
@@ -3230,11 +3271,80 @@ window._saveCookDefaults = function(){
 window._addCook = function(){
   const name = (document.getElementById('ck_name').value||'').trim();
   const category = document.getElementById('ck_cat').value;
+  const aadhaar = cleanAadhaar(document.getElementById('ck_aadhaar') ? document.getElementById('ck_aadhaar').value : '');
   if(!name){ showToast('नाम लिखें'); return; }
-  state.cooks.list.push({id:'ck_'+Date.now(), name, category, gender:'F', bpl:'No', paymentMode:'Bank'});
+  if(aadhaar.length !== 12){
+    showToast('कृपया सही 12 अंकों का आधार नंबर दर्ज करें');
+    const aEl = document.getElementById('ck_aadhaar');
+    if(aEl) aEl.focus();
+    return;
+  }
+  state.cooks.list.push({id:'ck_'+Date.now(), name, category, aadhaar, gender:'F', bpl:'No', paymentMode:'Bank'});
   saveState();
-  showInAppPushNotification('कुक-कम-हेल्पर एन्ट्री सफलतापूर्वक दर्ज कर ली', `नाम: ${name} (${category}) • ₹${state.cooks.defaultRate}/माह`);
+  showInAppPushNotification('कुक-कम-हेल्पर एन्ट्री सफलतापूर्वक दर्ज कर ली', `नाम: ${name} (${category}) • आधार UC पेज-2 से सिंक ✓`);
   render();
+};
+window._editCook = function(id){
+  const c = state.cooks.list.find(x => x.id === id);
+  if(!c) return;
+  const curDigits = cleanAadhaar(c.aadhaar);
+  const curFmt = formatAadhaar(curDigits);
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-backdrop modal-center" onclick="if(event.target===this)window._closeModal()">
+      <div class="modal-sheet">
+        <div class="row-between" style="margin-bottom:12px;">
+          <div class="bold" style="font-size:17px;color:var(--blue-dark);">✏️ कुक-कम-हेल्पर विवरण बदलें</div>
+          <button type="button" class="btn btn-outline btn-sm" style="padding:4px 9px;" onclick="window._closeModal()">✕</button>
+        </div>
+        <div class="field"><label>नाम *</label><input id="eck_name" class="input" value="${esc(c.name)}" placeholder="नाम"></div>
+        <div class="field"><label>श्रेणी</label>
+          <select id="eck_cat" class="input">
+            ${['OBC','SC','ST','GEN'].map(cat=>`<option ${c.category===cat?'selected':''}>${cat}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <div class="row-between" style="margin-bottom:4px;">
+            <label for="eck_aadhaar" style="margin:0;">आधार कार्ड संख्या (12 अंक — UC पेज-2 में ऑटो-सिंक)</label>
+            <span id="eck_aadhaar_cnt" class="small bold" style="color:${curDigits.length===12?'var(--ok)':'var(--muted)'};">${curDigits.length}/12 अंक</span>
+          </div>
+          <input type="tel" id="eck_aadhaar" class="input" inputmode="numeric" maxlength="14" value="${esc(curFmt)}" placeholder="12 अंकों का आधार नंबर दर्ज करें" oninput="window._formatAadhaarInput(this)">
+        </div>
+        <div class="grid2" style="margin-top:12px;">
+          <button type="button" class="btn btn-outline" onclick="window._closeModal()">रद्द करें</button>
+          <button type="button" class="btn btn-primary" onclick="window._saveEditCook('${c.id}')">✓ अपडेट करें</button>
+        </div>
+      </div>
+    </div>`;
+};
+window._saveEditCook = function(id){
+  const c = state.cooks.list.find(x => x.id === id);
+  if(!c) return;
+  const name = (document.getElementById('eck_name').value||'').trim();
+  const category = document.getElementById('eck_cat').value;
+  const aadhaar = cleanAadhaar(document.getElementById('eck_aadhaar').value);
+  if(!name){ showToast('नाम लिखें'); return; }
+  if(aadhaar.length !== 12){
+    showToast('कृपया सही 12 अंकों का आधार नंबर दर्ज करें');
+    const aEl = document.getElementById('eck_aadhaar');
+    if(aEl) aEl.focus();
+    return;
+  }
+  c.name = name;
+  c.category = category;
+  c.aadhaar = aadhaar;
+  saveState();
+  window._closeModal();
+  showInAppPushNotification('कुक-कम-हेल्पर आधार नं. अपडेट हो गया', `${name} (${category}) • UC पेज-2 में ऑटो-सिंक ✓`);
+  render();
+};
+window._syncCookAadhaarFromUC = function(id, rawText){
+  const c = state.cooks.list.find(x => x.id === id);
+  if(!c) return;
+  const digits = cleanAadhaar(rawText);
+  if(digits.length === 12 || digits.length === 0){
+    c.aadhaar = digits;
+    saveState();
+  }
 };
 window._delCook = function(id){
   state.cooks.list = state.cooks.list.filter(c=>c.id!==id);
@@ -3545,7 +3655,7 @@ function buildUCPrintHTML(){
       <table class="a4-table compact">
         <thead><tr><th style="width:10%;">क्रम संख्या</th><th>कुक कम हेल्पर का नाम</th><th style="width:24%;">श्रेणी SC/ST/OBC/OTHER</th><th style="width:28%;">आधार कार्ड संख्या</th></tr></thead>
         <tbody>
-          ${state.cooks.list.length ? state.cooks.list.map((c,i)=>`<tr><td>${i+1}</td><td class="a4-left">${esc(c.name)}</td><td>${esc(c.category)}</td><td contenteditable="true" class="editable-cell"></td></tr>`).join('') : `<tr><td>1</td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td></tr>`}
+          ${state.cooks.list.length ? state.cooks.list.map((c,i)=>`<tr><td>${i+1}</td><td class="a4-left">${esc(c.name)}</td><td>${esc(c.category)}</td><td contenteditable="true" class="editable-cell" onblur="window._syncCookAadhaarFromUC('${c.id}',this.textContent)">${esc(formatAadhaar(c.aadhaar))}</td></tr>`).join('') : `<tr><td>1</td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td><td contenteditable="true" class="editable-cell"></td></tr>`}
         </tbody>
       </table>
     </div>
@@ -5321,7 +5431,31 @@ function buildAllLinkedSheets(){
     {f:`K${s3ValR}-L${s3ValR}`, v:+bankClose.toFixed(2), s:12}
   ]});
 
-  const signR2 = p2Rows.length + 1; // Row 24
+  // Sec 4: कुक कम हेल्पर की सूचना (आधार कार्ड संख्या सहित ऑटो-सिंक)
+  const s4TitleR = p2Rows.length + 1;
+  p2Merges.push(`A${s4TitleR}:M${s4TitleR}`);
+  p2Rows.push({ height: 17, cells: [{v:'4. कुक कम हेल्पर की सूचना (12 अंकों की आधार संख्या ऑटो-सिंक)', s:13}, ...Array(12).fill(null)] });
+  const s4HeadR = p2Rows.length + 1;
+  p2Merges.push(`B${s4HeadR}:F${s4HeadR}`, `G${s4HeadR}:I${s4HeadR}`, `J${s4HeadR}:M${s4HeadR}`);
+  p2Rows.push({ height: 20, cells: [
+    {v:'क्र.सं.', s:3},
+    {v:'कुक कम हेल्पर का नाम', s:3}, null, null, null, null,
+    {v:'श्रेणी SC/ST/OBC/OTHER', s:3}, null, null,
+    {v:'आधार कार्ड संख्या (12 अंक)', s:3}, null, null, null
+  ]});
+  const uc2CookList = state.cooks.list.length ? state.cooks.list : [{name:'', category:'', aadhaar:''}];
+  uc2CookList.forEach((ck, cIdx) => {
+    const cr = p2Rows.length + 1;
+    p2Merges.push(`B${cr}:F${cr}`, `G${cr}:I${cr}`, `J${cr}:M${cr}`);
+    p2Rows.push({ height: 18, cells: [
+      {v: cIdx + 1, s: 5},
+      {v: ck.name || '', s: 4}, null, null, null, null,
+      {v: ck.category || '', s: 5}, null, null,
+      {v: formatAadhaar(ck.aadhaar), s: 5}, null, null, null
+    ]});
+  });
+
+  const signR2 = p2Rows.length + 1;
   p2Merges.push(`A${signR2}:G${signR2}`, `H${signR2}:M${signR2}`);
   p2Rows.push({ height: 22, cells: [
     {v:`पोषाहार प्रभारी मोबाइल: ${s.mobile||''} | दूध गर्म मानदेय: ₹${sum.milkHonAmt}`, s:14}, null,null,null,null,null,null,
