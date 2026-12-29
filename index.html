@@ -1494,7 +1494,7 @@ function renderLanding(){
         <input type="file" accept=".json" style="display:none;" onchange="window._importBackup(event)">
       </label>
       <div class="grid2" style="gap:8px;">
-        <a href="https://gyanora.github.io/" class="btn btn-sm" style="width:100%;background:rgba(255,255,255,0.16);color:#fff;border:1.5px solid rgba(255,255,255,0.5);text-decoration:none;">🏠 Gyanora होम</a>
+        <a href="https://gups-tkd.github.io/tkd/" class="btn btn-sm" style="width:100%;background:rgba(255,255,255,0.16);color:#fff;border:1.5px solid rgba(255,255,255,0.5);text-decoration:none;">🏠 स्कूल होम</a>
         <button type="button" class="btn btn-sm" style="width:100%;background:var(--btn-bg);color:var(--btn-text);border:1.5px solid rgba(255,255,255,0.55);" onclick="window._installPWAApp()">📲 ऐप इंस्टॉल करें</button>
       </div>
     </div>
@@ -1671,7 +1671,7 @@ function renderHome(){
         </div>
       </div>
       <div class="row" style="gap:5px;flex-shrink:0;">
-        <a href="https://gyanora.github.io/" class="icon-btn" title="Gyanora मुख्य पोर्टल पर जाएँ" style="text-decoration:none;width:auto;padding:0 8px;gap:3px;font-size:12px;font-weight:800;">🏠 होम</a>
+        <a href="https://gups-tkd.github.io/tkd/" class="icon-btn" title="विद्यालय वेबसाइट होम पेज पर जाएँ" style="text-decoration:none;width:auto;padding:0 8px;gap:3px;font-size:12px;font-weight:800;">🏠 होम</a>
         <button class="icon-btn" title="थीम बदलें" onclick="window._toggleTheme()">🎨</button>
         <button class="pill-btn" onclick="if('Notification' in window && Notification.permission==='default')window._requestReminderPermission(true);window._go('entry','${todayISO}')">＋ एंट्री</button>
       </div>
@@ -3507,7 +3507,7 @@ function renderMore(){
   const fy = getFY(new Date(activeYear, activeMonth, 1));
   const curTheme = state.theme === 'green_yellow' ? 'green_yellow' : 'navy_orange';
   return `
-    <div class="topbar"><div class="topbar-title">अधिक सेटिंग्स</div><a href="https://gyanora.github.io/" class="pill-btn" style="text-decoration:none;">🏠 Gyanora होम</a></div>
+    <div class="topbar"><div class="topbar-title">अधिक सेटिंग्स</div><a href="https://gups-tkd.github.io/tkd/" class="pill-btn" style="text-decoration:none;">🏠 स्कूल होम</a></div>
     <div class="page">
       ${isAdminMode() ? `
       <div class="card" style="border:2px solid var(--header-bg);">
