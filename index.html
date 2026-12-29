@@ -616,6 +616,10 @@ function defaultState(){
     cooks: {
       defaultCount: 1,
       defaultRate: 2467,
+      ccDueMonths: [],   // ['YYYY-MM', ...]
+      ccDueUpto: true,
+      cchDueMonths: [],  // ['YYYY-MM', ...]
+      cchDueUpto: true,
       list: [] // {id, name, gender, category, aadhaar, bpl, paymentMode, honorarium}
     },
     openingBalance: {
@@ -633,6 +637,9 @@ function defaultState(){
     stockTxns: [], // {id, date, type, party, note, wheatP, wheatU, riceP, riceU, milkP, milkU}
     entries: {}, // 'YYYY-MM-DD': {cooked, grain, mealP, mealU, milkP, milkU, tasterName, tasterRole, tasteQuality, ded:{...}}
     holidays: buildDefaultHolidays(),
+    autoSyncShivira: true,
+    lastShiviraLocalTs: 0,
+    lastShiviraSync: null,
     monthlyMeta: {}, // 'YYYY-MM': {cookCount, cookRate, milkHon, fuelExp, locked, lockedRates, inspectionOff, inspectionRep, inspectionSmc, waterCleanDate, medCheckDate, challanNo, otherExp1Name, otherExp1Amt, ...}
     adcf: {} // '2026-27': { ... }
   };
@@ -665,6 +672,10 @@ function loadState(){
       monthlyMeta: parsed.monthlyMeta || {},
       adcf: parsed.adcf || {}
     };
+    if(!Array.isArray(merged.cooks.ccDueMonths)) merged.cooks.ccDueMonths = [];
+    if(!Array.isArray(merged.cooks.cchDueMonths)) merged.cooks.cchDueMonths = [];
+    if(typeof merged.cooks.ccDueUpto !== 'boolean') merged.cooks.ccDueUpto = true;
+    if(typeof merged.cooks.cchDueUpto !== 'boolean') merged.cooks.cchDueUpto = true;
     if(Array.isArray(merged.cooks.list)){
       merged.cooks.list = merged.cooks.list.map(c => ({
         ...c,
@@ -709,6 +720,15 @@ let activeMonth = todayObj.getMonth(); // 0..11
 let entryDateStr = toISODate(todayObj);
 try{
   const uspOpen = new URLSearchParams(window.location.search);
+  if(uspOpen.get('sync') === 'shivira'){
+    route = 'holidays';
+    window._pendingShiviraSyncParam = true;
+    if(window.history && window.history.replaceState){
+      uspOpen.delete('sync');
+      const cleanS = uspOpen.toString();
+      window.history.replaceState({}, '', window.location.pathname + (cleanS ? '?' + cleanS : ''));
+    }
+  }
   if(uspOpen.get('open') === 'entry'){
     route = 'entry';
     entryDateStr = toISODate(new Date());
@@ -843,10 +863,16 @@ function numberToHindiWords(amount){
 }
 
 function getHolidayForDate(iso){
+  let autoMatch = null;
+  let syncMatch = null;
   for(const h of state.holidays){
-    if(iso >= h.start && iso <= h.end) return h;
+    if(iso >= h.start && iso <= h.end){
+      if(!h.auto && !h.shiviraSync) return h;
+      if(h.shiviraSync && !syncMatch) syncMatch = h;
+      else if(h.auto && !autoMatch) autoMatch = h;
+    }
   }
-  return null;
+  return syncMatch || autoMatch;
 }
 
 // ====== 12:00 PM दैनिक रिमाइंडर नोटिफिकेशन (एप्प बंद होने पर भी सक्रिय + अवकाश के दिन पूर्णतः बंद) ======
@@ -854,10 +880,22 @@ const REMINDER_MSG_12PM = 'आपने अभी तक मिड डे मी
 let _reminder12Timer = null;
 let _deferredInstallPrompt = null;
 
+let _wantsInstallBanner = false;
+try{
+  const _uspInst = new URLSearchParams(window.location.search);
+  if(_uspInst.get('install') === '1') _wantsInstallBanner = true;
+}catch(e){}
+
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   _deferredInstallPrompt = e;
-  if(route === 'more') render();
+  if(route === 'more' || route === 'home' || route === 'landing') render();
+});
+window.addEventListener('appinstalled', () => {
+  _deferredInstallPrompt = null;
+  _wantsInstallBanner = false;
+  showToast('✅ MDM Calculator ऑफ़लाइन ऐप इंस्टॉल हो गया!');
+  render();
 });
 
 window._installPWAApp = async function(){
@@ -1147,7 +1185,7 @@ window._downloadCalendarReminderICS = function(){
     const ymd = iso.replace(/-/g, '');
     lines.push(
       'BEGIN:VEVENT',
-      `UID:mdm-12pm-${ymd}@gups-tkd.github.io`,
+      `UID:mdm-12pm-${ymd}@gyanora.github.io`,
       `DTSTAMP:${ymd}T063000Z`,
       `DTSTART;TZID=Asia/Kolkata:${ymd}T120000`,
       `DTEND;TZID=Asia/Kolkata:${ymd}T120500`,
@@ -1451,10 +1489,14 @@ function renderLanding(){
       <h2 style="font-size:24px;margin-bottom:4px;">MDM Calculator</h2>
       <div style="font-size:14px;opacity:0.92;margin-bottom:16px;">एक ऐप में पूरा मिड-डे मील (PM POSHAN) हिसाब — रोज़ की एंट्री से सरकारी UC, CBEO दूध सूचना व वार्षिक ADCF तक।</div>
       <button class="btn" style="background:#fff;color:#1d4ed8;margin-bottom:10px;" onclick="window._startSetup()">🚀 शुरू करें</button>
-      <label class="btn" style="background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.4);cursor:pointer;">
+      <label class="btn" style="background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.4);cursor:pointer;margin-bottom:10px;">
         📥 पुराने बैकअप से डेटा वापस लाएँ
         <input type="file" accept=".json" style="display:none;" onchange="window._importBackup(event)">
       </label>
+      <div class="grid2" style="gap:8px;">
+        <a href="https://gyanora.github.io/" class="btn btn-sm" style="width:100%;background:rgba(255,255,255,0.16);color:#fff;border:1.5px solid rgba(255,255,255,0.5);text-decoration:none;">🏠 Gyanora होम</a>
+        <button type="button" class="btn btn-sm" style="width:100%;background:var(--btn-bg);color:var(--btn-text);border:1.5px solid rgba(255,255,255,0.55);" onclick="window._installPWAApp()">📲 ऐप इंस्टॉल करें</button>
+      </div>
     </div>
 
     <h3 style="margin:12px 2px 8px;color:var(--blue-dark);">प्रमुख विशेषताएँ</h3>
@@ -1626,12 +1668,12 @@ function renderHome(){
         ${svgLogo(32)}
         <div style="min-width:0;">
           <div class="topbar-title">MDM Calculator</div>
-          <div style="font-size:11px;opacity:0.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(state.school.name || 'हमारा विद्यालय सेट करें')}</div>
         </div>
       </div>
-      <div class="row" style="gap:6px;flex-shrink:0;">
+      <div class="row" style="gap:5px;flex-shrink:0;">
+        <a href="https://gyanora.github.io/" class="icon-btn" title="Gyanora मुख्य पोर्टल पर जाएँ" style="text-decoration:none;width:auto;padding:0 8px;gap:3px;font-size:12px;font-weight:800;">🏠 होम</a>
         <button class="icon-btn" title="थीम बदलें" onclick="window._toggleTheme()">🎨</button>
-        <button class="pill-btn" onclick="if('Notification' in window && Notification.permission==='default')window._requestReminderPermission(true);window._go('entry','${todayISO}')">＋ आज की एंट्री</button>
+        <button class="pill-btn" onclick="if('Notification' in window && Notification.permission==='default')window._requestReminderPermission(true);window._go('entry','${todayISO}')">＋ एंट्री</button>
       </div>
     </div>
     <div class="page home-page">
@@ -1695,6 +1737,11 @@ function renderHome(){
         <div class="shortcut" onclick="window._go('holidays')"><div class="shortcut-ico" style="background:#ecfdf5;color:#059669;">📅</div>अवकाश</div>
         <div class="shortcut" onclick="window._go('bill')"><div class="shortcut-ico" style="background:var(--pink-soft);color:var(--pink-dark);">🧾</div>बिल / UC PDF</div>
       </div>
+
+      ${(!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) && (_deferredInstallPrompt || _wantsInstallBanner)) ? `
+      <button type="button" class="btn rajsims-btn" style="background:#16a34a;color:#fff;border:1.5px solid #15803d;" onclick="window._installPWAApp()">
+        📲 MDM ऑफ़लाइन ऐप इंस्टॉल करें
+      </button>` : ''}
 
       <a href="https://sso.rajasthan.gov.in/signin" target="_blank" rel="noopener noreferrer" class="btn btn-primary rajsims-btn" style="text-decoration:none;">
         🌐 Rajsims लॉगिन (SSO पोर्टल) ↗
@@ -2096,6 +2143,10 @@ function renderBulkEntry(){
     <div class="page">
       <div class="soft-card small">
         <b>ऑटो अवकाश फ़िल्टर सक्रिय:</b> रविवार, राजपत्रित अवकाश, शीतकालीन अवकाश, ग्रीष्मकालीन अवकाश, मध्यावधि अवकाश व अन्य दर्ज छुट्टियाँ अपने-आप छूट जाएँगी।
+        ${(()=>{
+          const sc = state.holidays.filter(h => h.shiviraSync).length;
+          return sc > 0 ? `<div style="margin-top:4px;color:var(--ok);font-weight:700;">🔄 शिविरा पंचांग से ${sc} अवकाश सिंक्ड हैं • <a href="javascript:void(0)" onclick="window._go('holidays')" style="color:var(--blue);text-decoration:underline;">अपडेट करें</a></div>` : `<div style="margin-top:4px;"><a href="javascript:void(0)" onclick="window._go('holidays')" style="color:var(--blue);font-weight:700;text-decoration:underline;">🔄 शिविरा पंचांग (PDF/फोटो) से अवकाश सिंक करें</a></div>`;
+        })()}
       </div>
 
       <div class="card">
@@ -2727,12 +2778,330 @@ function renderUdhar(){
 }
 
 // ---------------- HOLIDAYS ----------------
+function _getShiviraPortalUrl(){
+  try{
+    if(window.location.hostname.includes('gyanora.github.io') || window.location.pathname.includes('/tools/mdm')){
+      return '../shivira-panchang.html';
+    }
+  }catch(e){}
+  return 'https://gyanora.github.io/tools/shivira-panchang.html';
+}
+
+function _parseDateISOPlusOne(iso){
+  const dt = new Date(iso + 'T00:00:00');
+  dt.setDate(dt.getDate() + 1);
+  return toISODate(dt);
+}
+
+function _compressDatesToRanges(byDate){
+  const dates = Object.keys(byDate).sort();
+  const ranges = [];
+  for(const dk of dates){
+    const reason = String(byDate[dk] || 'शिविरा अवकाश').trim();
+    const prev = ranges[ranges.length - 1];
+    if(prev && prev.reason === reason && _parseDateISOPlusOne(prev.end) === dk){
+      prev.end = dk;
+      prev.type = 'long';
+      prev.id = 'shiv_' + prev.start + '_' + prev.end;
+      continue;
+    }
+    ranges.push({
+      id: 'shiv_' + dk + '_' + dk,
+      start: dk,
+      end: dk,
+      type: 'holiday',
+      reason: reason,
+      shiviraSync: true
+    });
+  }
+  return { ranges, totalDays: dates.length };
+}
+
+function _mergeShiviraPayloadIntoMDM(syncedEvents, customHols, pregroupedRanges, options){
+  const opts = options || {};
+  const replaceDefaultsInMonths = !!opts.replaceDefaultsInMonths;
+  const byDate = {};
+  const touchedMonths = new Set();
+
+  if(syncedEvents && typeof syncedEvents === 'object'){
+    Object.keys(syncedEvents).forEach(dk => {
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
+      touchedMonths.add(dk.slice(0, 7));
+      const ev = syncedEvents[dk];
+      if(ev && ev.hol === true){
+        byDate[dk] = String(ev.text || 'शिविरा अवकाश').trim();
+      }
+    });
+  }
+  if(customHols && typeof customHols === 'object'){
+    Object.keys(customHols).forEach(dk => {
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
+      touchedMonths.add(dk.slice(0, 7));
+      if(customHols[dk]){
+        byDate[dk] = String(customHols[dk]).trim();
+      }
+    });
+  }
+
+  let incomingRanges = [];
+  let totalDays = 0;
+  if(Object.keys(byDate).length > 0){
+    const comp = _compressDatesToRanges(byDate);
+    incomingRanges = comp.ranges;
+    totalDays = comp.totalDays;
+  } else if(Array.isArray(pregroupedRanges) && pregroupedRanges.length > 0){
+    incomingRanges = pregroupedRanges.filter(r => r && r.start && r.end && /^\d{4}-\d{2}-\d{2}$/.test(r.start) && /^\d{4}-\d{2}-\d{2}$/.test(r.end)).map(r => {
+      touchedMonths.add(r.start.slice(0, 7));
+      touchedMonths.add(r.end.slice(0, 7));
+      const d1 = new Date(r.start + 'T00:00:00');
+      const d2 = new Date(r.end + 'T00:00:00');
+      const span = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+      totalDays += span;
+      for(let dt = new Date(d1); dt <= d2; dt.setDate(dt.getDate() + 1)){
+        byDate[toISODate(dt)] = String(r.reason || 'शिविरा अवकाश').trim();
+      }
+      return {
+        id: 'shiv_' + r.start + '_' + r.end,
+        start: r.start,
+        end: r.end,
+        type: r.start === r.end ? 'holiday' : (r.type === 'no_meal' ? 'no_meal' : 'long'),
+        reason: String(r.reason || 'शिविरा अवकाश').trim(),
+        shiviraSync: true
+      };
+    });
+  }
+
+  if(incomingRanges.length === 0 && touchedMonths.size === 0){
+    return { addedRanges: 0, totalDays: 0, empty: true };
+  }
+
+  const nextHolidays = state.holidays.filter(h => {
+    if(h.shiviraSync){
+      if(opts.fullReplaceSynced) return false;
+      const hM1 = h.start.slice(0, 7), hM2 = h.end.slice(0, 7);
+      if(touchedMonths.has(hM1) || touchedMonths.has(hM2)) return false;
+      return true;
+    }
+    if(h.auto){
+      if(replaceDefaultsInMonths){
+        for(const mk of touchedMonths){
+          const mStart = mk + '-01';
+          const mEnd = mk + '-31';
+          if(h.start <= mEnd && h.end >= mStart) return false;
+        }
+      } else {
+        if(h.start === h.end && byDate[h.start]) return false;
+        if(incomingRanges.some(r => r.start === h.start && r.end === h.end)) return false;
+      }
+    }
+    return true;
+  });
+
+  let addedRanges = 0;
+  for(const r of incomingRanges){
+    const dupManual = nextHolidays.some(h => !h.auto && !h.shiviraSync && h.start === r.start && h.end === r.end && h.reason === r.reason);
+    if(!dupManual){
+      nextHolidays.push(r);
+      addedRanges++;
+    }
+  }
+
+  nextHolidays.sort((a, b) => (a.start || '').localeCompare(b.start || '') || (a.end || '').localeCompare(b.end || ''));
+  state.holidays = nextHolidays;
+  if(opts.localTs) state.lastShiviraLocalTs = opts.localTs;
+  state.lastShiviraSync = {
+    at: new Date().toLocaleString('hi-IN', {timeZone: 'Asia/Kolkata'}),
+    count: addedRanges,
+    days: totalDays,
+    source: opts.source || 'शिविरा पंचांग'
+  };
+  saveState();
+  return { addedRanges, totalDays, empty: false };
+}
+
+function _readLocalShiviraStorage(){
+  let syncedEvents = {}, customHols = {}, maxTs = 0, found = false;
+  try{
+    const rawBridge = localStorage.getItem('gyanora_shivira_to_mdm_bridge_v1');
+    if(rawBridge){
+      const b = JSON.parse(rawBridge);
+      if(b && typeof b === 'object'){
+        found = true;
+        if(b.syncedEvents) Object.assign(syncedEvents, b.syncedEvents);
+        if(b.customHols) Object.assign(customHols, b.customHols);
+        maxTs = Math.max(maxTs, num(b.updatedAtTs) || num(b.ts));
+      }
+    }
+  }catch(e){}
+  try{
+    const rawSt = localStorage.getItem('gyanora_shivira_synced_v2');
+    if(rawSt){
+      const st = JSON.parse(rawSt);
+      if(st && st.syncedEvents){
+        found = true;
+        Object.assign(syncedEvents, st.syncedEvents);
+        maxTs = Math.max(maxTs, num(st.updatedAtTs));
+      }
+    }
+  }catch(e){}
+  try{
+    const rawCu = localStorage.getItem('gyanora_shivira_custom_hols_v1');
+    if(rawCu){
+      const cu = JSON.parse(rawCu);
+      if(cu && typeof cu === 'object' && Object.keys(cu).length){
+        found = true;
+        Object.assign(customHols, cu);
+      }
+    }
+  }catch(e){}
+  return { found, syncedEvents, customHols, maxTs };
+}
+
+async function _fetchCloudShiviraFirestore(){
+  if(!navigator.onLine) return null;
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const tm = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+  try{
+    const resp = await fetch(
+      'https://firestore.googleapis.com/v1/projects/gyanora5/databases/(default)/documents/gyanora_data/shivira_panchang',
+      { cache: 'no-store', ...(ctrl ? { signal: ctrl.signal } : {}) }
+    );
+    if(tm) clearTimeout(tm);
+    if(!resp.ok) return null;
+    const json = await resp.json();
+    const strPayload = json && json.fields && json.fields.payload && json.fields.payload.stringValue;
+    if(!strPayload) return null;
+    const parsed = JSON.parse(strPayload);
+    return {
+      syncedEvents: (parsed && parsed.syncedEvents) || {},
+      customHols: (parsed && parsed.customHols) || {},
+      updatedAtTs: num(parsed && parsed.updatedAtTs)
+    };
+  }catch(e){
+    if(tm) clearTimeout(tm);
+    return null;
+  }
+}
+
+window._toggleAutoSyncShivira = function(checked){
+  state.autoSyncShivira = !!checked;
+  saveState();
+  showToast(checked ? 'शिविरा ऑटो-सिंक चालू ✓' : 'शिविरा ऑटो-सिंक बंद');
+};
+
+window._syncFromShivira = async function(silent){
+  const replaceEl = document.getElementById('shiv_replace_def');
+  const replaceDef = replaceEl ? !!replaceEl.checked : false;
+  if(!silent) showToast('🔄 शिविरा पंचांग से अवकाश खोजे जा रहे हैं...');
+
+  const local = _readLocalShiviraStorage();
+  if(silent){
+    if(!local.found || (!Object.keys(local.syncedEvents).length && !Object.keys(local.customHols).length)) return false;
+    if(local.maxTs > 0 && local.maxTs <= num(state.lastShiviraLocalTs) && !window._pendingShiviraSyncParam) return false;
+    const resS = _mergeShiviraPayloadIntoMDM(local.syncedEvents, local.customHols, null, {
+      source: 'स्थानीय शिविरा पंचांग (ऑटो)',
+      replaceDefaultsInMonths: false,
+      localTs: local.maxTs || Date.now()
+    });
+    if(!resS.empty && window._pendingShiviraSyncParam){
+      window._pendingShiviraSyncParam = false;
+      showInAppPushNotification('शिविरा पंचांग से अवकाश ऑटो-सिंक हो गए', `${resS.addedRanges} प्रविष्टियाँ (${resS.totalDays} दिन) जुड़ गईं ✓`);
+    }
+    return !resS.empty;
+  }
+
+  let mergedSynced = {};
+  let mergedCustom = {};
+  const sources = [];
+
+  const cloud = await _fetchCloudShiviraFirestore();
+  if(cloud && (Object.keys(cloud.syncedEvents).length || Object.keys(cloud.customHols).length)){
+    Object.assign(mergedSynced, cloud.syncedEvents);
+    Object.assign(mergedCustom, cloud.customHols);
+    sources.push('क्लाउड (Gyanora)');
+  }
+  if(local.found && (Object.keys(local.syncedEvents).length || Object.keys(local.customHols).length)){
+    Object.assign(mergedSynced, local.syncedEvents);
+    Object.assign(mergedCustom, local.customHols);
+    sources.push('स्थानीय ब्राउज़र');
+  }
+
+  if(!sources.length){
+    showToast('कोई नया शिविरा पंचांग डेटा नहीं मिला — पहले शिविरा पंचांग में PDF/फोटो अपलोड या JSON फ़ाइल लाएँ');
+    return false;
+  }
+
+  const res = _mergeShiviraPayloadIntoMDM(mergedSynced, mergedCustom, null, {
+    source: sources.join(' + '),
+    replaceDefaultsInMonths: replaceDef,
+    localTs: Math.max(local.maxTs, cloud ? cloud.updatedAtTs : 0, Date.now())
+  });
+  if(res.empty){
+    showToast('सिंक्ड डेटा में कोई अवकाश (Holiday) तिथि नहीं मिली');
+    return false;
+  }
+  showInAppPushNotification(
+    'शिविरा पंचांग से अवकाश सिंक हो गए',
+    `${res.addedRanges} अवकाश प्रविष्टियाँ (${res.totalDays} दिन) • स्रोत: ${sources.join(' + ')}`
+  );
+  render();
+  return true;
+};
+
+window._importShiviraHolidaysJSON = function(ev){
+  const f = ev && ev.target && ev.target.files && ev.target.files[0];
+  if(!f) return;
+  const replaceEl = document.getElementById('shiv_replace_def');
+  const replaceDef = replaceEl ? !!replaceEl.checked : false;
+  const reader = new FileReader();
+  reader.onload = function(){
+    try{
+      const data = JSON.parse(reader.result);
+      if(!data || typeof data !== 'object') throw new Error('invalid');
+      const evMap = data.syncedEvents || (data.shiviraStore && data.shiviraStore.syncedEvents) || {};
+      const cuMap = data.customHols || {};
+      const preRanges = Array.isArray(data.holidays) ? data.holidays : null;
+      const res = _mergeShiviraPayloadIntoMDM(evMap, cuMap, preRanges, {
+        source: 'JSON फ़ाइल (' + (f.name || 'shivira') + ')',
+        replaceDefaultsInMonths: replaceDef,
+        localTs: Date.now()
+      });
+      if(res.empty){
+        showToast('इस JSON फ़ाइल में कोई अवकाश तिथि नहीं मिली');
+        return;
+      }
+      showInAppPushNotification(
+        'JSON से शिविरा अवकाश सिंक हो गए',
+        `${res.addedRanges} अवकाश प्रविष्टियाँ (${res.totalDays} दिन) जुड़ गईं ✓`
+      );
+      render();
+    }catch(err){
+      showToast('अमान्य शिविरा अवकाश JSON फ़ाइल');
+    }
+  };
+  reader.readAsText(f);
+  ev.target.value = '';
+};
+
+window._clearShiviraSyncedHolidays = function(){
+  const cnt = state.holidays.filter(h => h.shiviraSync).length;
+  if(!cnt) return;
+  if(!confirm(`शिविरा पंचांग से सिंक किए गए सभी ${cnt} अवकाश हटाएँ? (आपके मैनुअल व डिफ़ॉल्ट अवकाश सुरक्षित रहेंगे)`)) return;
+  state.holidays = state.holidays.filter(h => !h.shiviraSync);
+  state.lastShiviraSync = null;
+  saveState();
+  showToast('सिंक्ड शिविरा अवकाश हटाए गए');
+  render();
+};
+
 function renderHolidays(){
   const mkPrefix = monthKey(activeYear, activeMonth);
   const mStart = `${mkPrefix}-01`;
   const mEnd = `${mkPrefix}-${String(daysInMonth(activeYear, activeMonth)).padStart(2,'0')}`;
   const inMonth = state.holidays.filter(h => h.start <= mEnd && h.end >= mStart);
-  const rangeList = state.holidays.filter(h => h.start !== h.end);
+  const syncedTotal = state.holidays.filter(h => h.shiviraSync).length;
+  const lastSync = state.lastShiviraSync;
+  const shivUrl = _getShiviraPortalUrl();
 
   return `
     <div class="topbar">
@@ -2743,6 +3112,38 @@ function renderHolidays(){
       <button class="pill-btn" onclick="window._resetDefaultHolidays()">🔄 डिफ़ॉल्ट लोड</button>
     </div>
     <div class="page">
+      <div class="card" style="border-left:5px solid #16a34a;background:linear-gradient(135deg,#f0fdf4 0%,#eff6ff 100%);">
+        <div class="row-between" style="margin-bottom:6px;flex-wrap:wrap;">
+          <div class="bold" style="color:#166534;font-size:14.5px;">🔄 शिविरा पंचांग (PDF/फोटो) ऑटो-सिंक</div>
+          <span class="badge badge-ok">सिंक्ड: ${syncedTotal}</span>
+        </div>
+        <div class="small muted" style="margin-bottom:8px;line-height:1.45;">
+          Gyanora के <b>शिविरा पंचांग</b> में PDF/फोटो से सिंक किए गए अवकाश यहाँ सीधे ऑटो-सिंक हो जाते हैं (ऑनलाइन क्लाउड, स्थानीय ब्राउज़र या JSON फ़ाइल द्वारा)।
+        </div>
+        ${lastSync ? `<div class="small" style="background:#fff;border:1px solid #bbf7d0;border-radius:9px;padding:6px 9px;margin-bottom:8px;color:#14532d;"><b>अंतिम सिंक:</b> ${esc(lastSync.at)} • ${esc(lastSync.source)} (${lastSync.count} प्रविष्टियाँ / ${lastSync.days} दिन)</div>` : ''}
+        <div class="grid2" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-sm" style="width:100%;background:#16a34a;color:#fff;border:1px solid #15803d;" onclick="window._syncFromShivira(false)">🔄 अभी सिंक करें (स्थानीय + क्लाउड)</button>
+          <label class="btn btn-soft btn-sm" style="width:100%;margin:0;cursor:pointer;border-color:#2563eb;">
+            📥 अवकाश JSON लाएँ
+            <input type="file" accept=".json" style="display:none;" onchange="window._importShiviraHolidaysJSON(event)">
+          </label>
+        </div>
+        <div class="row-between" style="gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--text);cursor:pointer;">
+            <input type="checkbox" id="shiv_replace_def" style="width:15px;height:15px;accent-color:#16a34a;"> सिंक माह के पुराने डिफ़ॉल्ट अवकाश हटाकर केवल शिविरा रखें
+          </label>
+        </div>
+        <div class="row-between" style="padding-top:6px;border-top:1px dashed #cbd5e1;gap:8px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--blue-dark);cursor:pointer;">
+            <input type="checkbox" ${state.autoSyncShivira!==false?'checked':''} onchange="window._toggleAutoSyncShivira(this.checked)" style="width:15px;height:15px;accent-color:#16a34a;"> ऐप खोलने पर ऑटो-सिंक चालू
+          </label>
+          <div class="row" style="gap:6px;">
+            <a href="${shivUrl}" class="btn btn-outline btn-sm" style="padding:5px 9px;font-size:11.5px;text-decoration:none;">📅 शिविरा पंचांग खोलें ↗</a>
+            ${syncedTotal ? `<button type="button" class="btn btn-danger btn-sm" style="padding:5px 9px;font-size:11.5px;" onclick="window._clearShiviraSyncedHolidays()">🗑️ सिंक्ड हटाएँ</button>` : ''}
+          </div>
+        </div>
+      </div>
+
       <div class="soft-card">
         <div class="bold" style="color:var(--blue-dark);margin-bottom:6px;">📅 दिनांक से दिनांक तक अवकाश (रेंज अवकाश)</div>
         <div class="grid2" style="margin-bottom:8px;">
@@ -2765,11 +3166,11 @@ function renderHolidays(){
         <div class="bold" style="margin-bottom:8px;">इस माह के अवकाश (${inMonth.length})</div>
         ${inMonth.length ? inMonth.map(h=>`
           <div class="list-item" style="cursor:default;">
-            <div>
-              <div class="bold">${esc(h.reason)}</div>
+            <div style="min-width:0;">
+              <div class="bold">${esc(h.reason)} ${h.shiviraSync ? `<span class="badge badge-ok" style="font-size:10.5px;padding:2px 7px;margin-left:3px;">🔄 शिविरा सिंक</span>` : ''}</div>
               <div class="small muted">${fmtDateIN(h.start)}${h.start!==h.end?' से '+fmtDateIN(h.end):''} • ${h.type==='no_meal'?'भोजन बंद':(h.type==='long'?'लंबा अवकाश':'छुट्टी')}</div>
             </div>
-            <div class="row">
+            <div class="row" style="flex-shrink:0;">
               <button class="btn btn-soft btn-sm" onclick="window._openHolidayModal('${h.id}')">✏️</button>
               <button class="btn btn-danger btn-sm" onclick="window._delHoliday('${h.id}')">🗑️</button>
             </div>
@@ -2794,7 +3195,7 @@ window._quickAddRange = function(){
 };
 
 window._resetDefaultHolidays = function(){
-  if(!confirm('क्या राजस्थान शिविरा पंचांग के डिफ़ॉल्ट अवकाश (2025–2028) पुनः जोड़ें?')) return;
+  if(!confirm('क्या राजस्थान शिविरा पंचांग के डिफ़ॉल्ट अवकाश (2025–2028) पुनः जोड़ें? (आपके मैनुअल व सिंक्ड अवकाश सुरक्षित रहेंगे)')) return;
   const custom = state.holidays.filter(h=>!h.auto);
   state.holidays = [...buildDefaultHolidays(), ...custom];
   saveState(); showToast('शिविरा पंचांग अवकाश लोड हो गए ✓'); render();
@@ -2965,6 +3366,17 @@ function renderBill(){
         <div class="field" style="margin-bottom:0;">
           <label>अंतिम शेष राशि (माह अंत में ₹)</label>
           <div style="background:#dcfce7;color:#166534;font-weight:800;font-size:18px;padding:12px 14px;border-radius:12px;border:1px solid #bbf7d0;">${f2(bClose)}</div>
+          ${(()=>{
+            const ccD = getDueMonthsDisplay('cc');
+            const cchD = getDueMonthsDisplay('cch');
+            return `<div class="row-between" style="margin-top:7px;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:7px 10px;gap:8px;">
+              <div class="small" style="color:#991b1b;line-height:1.4;">
+                <b>UC पेज-2 बकाया माह:</b><br>
+                कुकिंग कन्वर्जन: <b>${ccD ? esc(ccD) : 'दर्ज नहीं'}</b> • कुक मानदेय: <b>${cchD ? esc(cchD) : 'दर्ज नहीं'}</b>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 9px;font-size:11.5px;white-space:nowrap;" onclick="window._go('cooks')">✏️ माह बदलें</button>
+            </div>`;
+          })()}
         </div>
       </div>`;
       })()}
@@ -3095,7 +3507,7 @@ function renderMore(){
   const fy = getFY(new Date(activeYear, activeMonth, 1));
   const curTheme = state.theme === 'green_yellow' ? 'green_yellow' : 'navy_orange';
   return `
-    <div class="topbar"><div class="topbar-title">अधिक सेटिंग्स</div></div>
+    <div class="topbar"><div class="topbar-title">अधिक सेटिंग्स</div><a href="https://gyanora.github.io/" class="pill-btn" style="text-decoration:none;">🏠 Gyanora होम</a></div>
     <div class="page">
       ${isAdminMode() ? `
       <div class="card" style="border:2px solid var(--header-bg);">
@@ -3181,7 +3593,7 @@ function renderMore(){
       <div class="card">
         <div class="list-item" onclick="window._go('setup',1)"><div class="row"><span>🏫</span><div><div class="bold">हमारा विद्यालय</div><div class="small muted">नाम, MDM कोड, नामांकन व बैंक विवरण</div></div></div><span>›</span></div>
         <div class="list-item" onclick="window._go('rates')"><div class="row"><span>⚙️</span><div><div class="bold">दरें व साप्ताहिक अनाज</div><div class="small muted">पकाने की लागत, मात्राएँ व सोम–शनि अनाज</div></div></div><span>›</span></div>
-        <div class="list-item" onclick="window._go('cooks')"><div class="row"><span>👩‍🍳</span><div><div class="bold">कुक-कम-हेल्पर</div><div class="small muted">डिफ़ॉल्ट संख्या, मानदेय व नाम सूची</div></div></div><span>›</span></div>
+        <div class="list-item" onclick="window._go('cooks')"><div class="row"><span>👩‍🍳</span><div><div class="bold">कुक-कम-हेल्पर</div><div class="small muted">डिफ़ॉल्ट संख्या, मानदेय, बकाया माह व नाम सूची</div></div></div><span>›</span></div>
         <div class="list-item" onclick="window._go('holidays')"><div class="row"><span>📅</span><div><div class="bold">अवकाश (शिविरा पंचांग)</div><div class="small muted">ग्रीष्म, शीतकालीन, मध्यावधि व स्थानीय अवकाश</div></div></div><span>›</span></div>
         <div class="list-item" onclick="window._go('adcfEntry')"><div class="row"><span>📝</span><div><div class="bold">ADCF Entry (${esc(fy)})</div><div class="small muted">वार्षिक ADCF का आवश्यक डेटा भरें व ऑटो-सिंक PDF निकालें</div></div></div><span>›</span></div>
         <a href="https://sso.rajasthan.gov.in/signin" target="_blank" rel="noopener noreferrer" class="list-item" style="text-decoration:none;"><div class="row"><span>🌐</span><div><div class="bold">Rajsims लॉगिन</div><div class="small muted">Rajasthan SSO पोर्टल (sso.rajasthan.gov.in/signin)</div></div></div><span>↗</span></a>
@@ -3274,9 +3686,89 @@ window._resetRates = function(){
   saveState(); showToast('डिफ़ॉल्ट दरें लागू हो गईं ✓'); render();
 };
 
+function formatYMHi(ym){
+  if(!ym || typeof ym !== 'string') return '';
+  const parts = ym.split('-');
+  if(parts.length !== 2) return ym;
+  const y = parseInt(parts[0], 10);
+  const mIdx = parseInt(parts[1], 10) - 1;
+  if(isNaN(y) || isNaN(mIdx) || mIdx < 0 || mIdx > 11) return ym;
+  return `${MONTHS_HI[mIdx]} ${y}`;
+}
+
+function getDueMonthsDisplay(kind){
+  const ck = state.cooks || {};
+  const arr = kind === 'cc'
+    ? (Array.isArray(ck.ccDueMonths) ? ck.ccDueMonths : [])
+    : (Array.isArray(ck.cchDueMonths) ? ck.cchDueMonths : []);
+  if(!arr.length) return '';
+  const upto = kind === 'cc' ? (ck.ccDueUpto !== false) : (ck.cchDueUpto !== false);
+  const labels = arr.map(formatYMHi).filter(Boolean);
+  if(!labels.length) return '';
+  return labels.join(', ') + (upto ? ' तक' : '');
+}
+
+window._addDueMonth = function(kind){
+  const mEl = document.getElementById(kind === 'cc' ? 'ck_cc_m' : 'ck_cch_m');
+  const yEl = document.getElementById(kind === 'cc' ? 'ck_cc_y' : 'ck_cch_y');
+  if(!mEl || !yEl) return;
+  const mIdx = parseInt(mEl.value, 10);
+  const yr = parseInt(yEl.value, 10);
+  if(isNaN(mIdx) || mIdx < 0 || mIdx > 11 || isNaN(yr)) return;
+  const ym = `${yr}-${String(mIdx + 1).padStart(2, '0')}`;
+  const key = kind === 'cc' ? 'ccDueMonths' : 'cchDueMonths';
+  if(!Array.isArray(state.cooks[key])) state.cooks[key] = [];
+  if(state.cooks[key].includes(ym)){
+    showToast(`${formatYMHi(ym)} पहले से जुड़ा हुआ है`);
+    return;
+  }
+  state.cooks[key].push(ym);
+  state.cooks[key].sort();
+  saveState();
+  const lbl = kind === 'cc' ? 'कुकिंग कन्वर्जन बकाया माह' : 'कुक-कम-हेल्पर मानदेय बकाया माह';
+  showInAppPushNotification(`${lbl} जोड़ा गया`, `${formatYMHi(ym)} • UC पेज-2 में ऑटो-सिंक ✓`);
+  render();
+};
+
+window._removeDueMonth = function(kind, ym){
+  const key = kind === 'cc' ? 'ccDueMonths' : 'cchDueMonths';
+  if(!Array.isArray(state.cooks[key])) return;
+  state.cooks[key] = state.cooks[key].filter(x => x !== ym);
+  saveState();
+  showToast(`${formatYMHi(ym)} हटा दिया गया`);
+  render();
+};
+
+window._clearDueMonths = function(kind){
+  const key = kind === 'cc' ? 'ccDueMonths' : 'cchDueMonths';
+  state.cooks[key] = [];
+  saveState();
+  showToast('बकाया माह सूची साफ़ हो गई ✓');
+  render();
+};
+
+window._toggleDueUpto = function(kind, checked){
+  const key = kind === 'cc' ? 'ccDueUpto' : 'cchDueUpto';
+  state.cooks[key] = !!checked;
+  saveState();
+  render();
+};
+
 function renderCooks(){
   const totEn = getTotalSchoolEnrollment();
   const autoCCH = totEn > 0 ? calcAutoCCHCount(totEn) : state.cooks.defaultCount;
+  const sum = calcMonthSummary(activeYear, activeMonth);
+  const bankPrev = getBankPrevBal(activeYear, activeMonth);
+  const bankRec = num(sum.meta.bankRecAmt);
+  const col10 = sum.costP + sum.costU + sum.cookHonTotal;
+  const bankClose = bankPrev + bankRec - col10;
+  const ccList = Array.isArray(state.cooks.ccDueMonths) ? state.cooks.ccDueMonths : [];
+  const cchList = Array.isArray(state.cooks.cchDueMonths) ? state.cooks.cchDueMonths : [];
+  const ccDueDisp = getDueMonthsDisplay('cc');
+  const cchDueDisp = getDueMonthsDisplay('cch');
+  const dueYears = [2024, 2025, 2026, 2027, 2028, 2029];
+  if(!dueYears.includes(activeYear)) dueYears.push(activeYear);
+  dueYears.sort();
   return `
     <div class="topbar">
       <div class="topbar-left">
@@ -3300,6 +3792,81 @@ function renderCooks(){
         </div>
         <button class="btn btn-primary" onclick="window._saveCookDefaults()">✓ सहेजें</button>
       </div>
+
+      <div class="card" style="border-top:4px solid var(--pink);">
+        <div class="bold" style="color:var(--blue-dark);margin-bottom:4px;font-size:15px;">💰 कुकिंग कन्वर्जन / कुक कम हेल्पर बकाया भुगतान (अंतिम शेष)</div>
+        <div class="small muted" style="margin-bottom:10px;">यहाँ जोड़े गए बकाया माह मासिक उपयोगिता प्रमाण पत्र (UC पेज-2) में अंतिम शेष राशि के साथ स्वतः दिखेंगे।</div>
+
+        <div class="row-between" style="background:var(--blue-soft);border:1px solid #bfdbfe;border-radius:11px;padding:9px 11px;margin-bottom:12px;">
+          <div>
+            <div class="small muted">अंतिम शेष राशि (${MONTHS_HI[activeMonth]} ${activeYear})</div>
+            <div class="bold" style="font-size:17px;color:${bankClose<0?'var(--err)':'var(--ok)'};">₹${f2(bankClose)}</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" style="padding:5px 10px;font-size:12px;" onclick="window._go('bill')">बिल में देखें →</button>
+        </div>
+
+        <div style="border-bottom:1px dashed var(--border);padding-bottom:12px;margin-bottom:12px;">
+          <div class="row-between" style="margin-bottom:6px;">
+            <div class="bold small" style="color:var(--blue-dark);">1. कुकिंग कन्वर्जन किस माह तक बकाया है (माह जोड़ें)</div>
+            ${ccList.length ? `<a href="javascript:void(0)" onclick="window._clearDueMonths('cc')" style="font-size:11.5px;color:var(--err);font-weight:700;">सभी हटाएँ</a>` : ''}
+          </div>
+          <div class="row" style="gap:6px;margin-bottom:8px;">
+            <select id="ck_cc_m" class="input" style="padding:8px;flex:1.2;">
+              ${MONTHS_HI.map((mn, i) => `<option value="${i}" ${i===activeMonth?'selected':''}>${mn}</option>`).join('')}
+            </select>
+            <select id="ck_cc_y" class="input" style="padding:8px;flex:0.85;">
+              ${dueYears.map(yr => `<option value="${yr}" ${yr===activeYear?'selected':''}>${yr}</option>`).join('')}
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;padding:9px 12px;" onclick="window._addDueMonth('cc')">＋ जोड़ें</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px;">
+            ${ccList.length ? ccList.map(ym => `
+              <span class="badge badge-pink" style="font-size:12.5px;padding:5px 10px;gap:6px;">
+                📅 ${esc(formatYMHi(ym))}
+                <span onclick="window._removeDueMonth('cc','${esc(ym)}')" style="cursor:pointer;font-weight:800;color:var(--err);padding:0 2px;">✕</span>
+              </span>`).join('') : `<span class="small muted">अभी कोई कुकिंग कन्वर्जन बकाया माह नहीं जोड़ा गया।</span>`}
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text);cursor:pointer;">
+            <input type="checkbox" ${state.cooks.ccDueUpto!==false?'checked':''} onchange="window._toggleDueUpto('cc',this.checked)" style="width:15px;height:15px;accent-color:var(--btn-bg);"> माह के साथ "तक" जोड़कर दिखाएँ (जैसे: ${MONTHS_HI[activeMonth]} ${activeYear} तक)
+          </label>
+        </div>
+
+        <div style="border-bottom:1px dashed var(--border);padding-bottom:12px;margin-bottom:12px;">
+          <div class="row-between" style="margin-bottom:6px;">
+            <div class="bold small" style="color:var(--pink-dark);">2. कुक-कम-हेल्पर मानदेय किस माह तक बकाया है (माह जोड़ें)</div>
+            ${cchList.length ? `<a href="javascript:void(0)" onclick="window._clearDueMonths('cch')" style="font-size:11.5px;color:var(--err);font-weight:700;">सभी हटाएँ</a>` : ''}
+          </div>
+          <div class="row" style="gap:6px;margin-bottom:8px;">
+            <select id="ck_cch_m" class="input" style="padding:8px;flex:1.2;">
+              ${MONTHS_HI.map((mn, i) => `<option value="${i}" ${i===activeMonth?'selected':''}>${mn}</option>`).join('')}
+            </select>
+            <select id="ck_cch_y" class="input" style="padding:8px;flex:0.85;">
+              ${dueYears.map(yr => `<option value="${yr}" ${yr===activeYear?'selected':''}>${yr}</option>`).join('')}
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;padding:9px 12px;" onclick="window._addDueMonth('cch')">＋ जोड़ें</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px;">
+            ${cchList.length ? cchList.map(ym => `
+              <span class="badge badge-blue" style="font-size:12.5px;padding:5px 10px;gap:6px;">
+                📅 ${esc(formatYMHi(ym))}
+                <span onclick="window._removeDueMonth('cch','${esc(ym)}')" style="cursor:pointer;font-weight:800;color:var(--err);padding:0 2px;">✕</span>
+              </span>`).join('') : `<span class="small muted">अभी कोई कुक-कम-हेल्पर मानदेय बकाया माह नहीं जोड़ा गया।</span>`}
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text);cursor:pointer;">
+            <input type="checkbox" ${state.cooks.cchDueUpto!==false?'checked':''} onchange="window._toggleDueUpto('cch',this.checked)" style="width:15px;height:15px;accent-color:var(--btn-bg);"> माह के साथ "तक" जोड़कर दिखाएँ (जैसे: ${MONTHS_HI[activeMonth]} ${activeYear} तक)
+          </label>
+        </div>
+
+        <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:11px;padding:9px 11px;margin-bottom:10px;">
+          <div class="bold small" style="color:#991b1b;margin-bottom:4px;">📄 मासिक UC (पेज-2 — वित्तीय सूचना) में इस प्रकार दिखेगा:</div>
+          <div class="bold" style="font-size:15px;color:${bankClose<0?'#dc2626':'#059669'};">₹${f2(bankClose)}</div>
+          <div class="small" style="color:#b91c1c;margin-top:2px;"><b>कुकिंग कन्वर्जन बकाया:</b> ${ccDueDisp ? esc(ccDueDisp) : '<span style="color:#64748b;font-weight:400;">दर्ज नहीं</span>'}</div>
+          <div class="small" style="color:#b91c1c;margin-top:1px;"><b>कुक मानदेय बकाया:</b> ${cchDueDisp ? esc(cchDueDisp) : '<span style="color:#64748b;font-weight:400;">दर्ज नहीं</span>'}</div>
+        </div>
+
+        <button type="button" class="btn btn-soft btn-sm" style="width:100%;" onclick="window._openPrint('uc')">📄 मासिक UC (पेज-2) प्रीव्यू देखें</button>
+      </div>
+
       <div class="card">
         <div class="bold" style="margin-bottom:8px;">कुक-कम-हेल्पर सूची (UC व ADCF के लिए)</div>
         <div class="grid2" style="margin-bottom:8px;">
@@ -3468,7 +4035,18 @@ window._importBackup = function(ev){
     try{
       const data = JSON.parse(reader.result);
       if(!data || typeof data !== 'object' || !data.school) throw new Error('invalid');
-      state = {...defaultState(), ...data, onboarded:true};
+      const defSt = defaultState();
+      state = {
+        ...defSt,
+        ...data,
+        cooks: {
+          ...defSt.cooks,
+          ...(data.cooks || {}),
+          ccDueMonths: Array.isArray(data.cooks && data.cooks.ccDueMonths) ? data.cooks.ccDueMonths : [],
+          cchDueMonths: Array.isArray(data.cooks && data.cooks.cchDueMonths) ? data.cooks.cchDueMonths : []
+        },
+        onboarded: true
+      };
       applyTheme(state.theme);
       saveState();
       showToast('डेटा सफलतापूर्वक वापस आ गया ✓');
@@ -3751,7 +4329,18 @@ function buildUCPrintHTML(){
               <td class="bold">₹${f2(bankPrev)}</td>
               <td class="bold">₹${f2(bankRec)}</td>
               <td class="bold">₹${f2(bankTotAdv)}</td>
-              <td class="bold" style="color:${bankClose<0?'#dc2626':'#059669'};">₹${f2(bankClose)}<br><span style="font-size:8.5px;color:#dc2626;font-weight:400;">नोट: (लाल स्याही से अंकित करें)</span></td>
+              <td class="bold" style="color:${bankClose<0?'#dc2626':'#059669'};line-height:1.3;">
+                <div>₹${f2(bankClose)}</div>
+                ${(()=>{
+                  const ccD = getDueMonthsDisplay('cc');
+                  const cchD = getDueMonthsDisplay('cch');
+                  let html = '';
+                  if(ccD) html += `<div style="font-size:8.1px;color:#dc2626;font-weight:700;margin-top:2px;">कुकिंग कन्वर्जन बकाया: ${esc(ccD)}</div>`;
+                  if(cchD) html += `<div style="font-size:8.1px;color:#dc2626;font-weight:700;margin-top:1px;">कुक मानदेय बकाया: ${esc(cchD)}</div>`;
+                  return html;
+                })()}
+                <div style="font-size:7.8px;color:#dc2626;font-weight:400;margin-top:1px;">नोट: (लाल स्याही से अंकित करें)</div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -5512,6 +6101,18 @@ function buildAllLinkedSheets(){
     {f:`K${s3ValR}-L${s3ValR}`, v:+bankClose.toFixed(2), s:12}
   ]});
 
+  // Sec 6 बकाया भुगतान माह (कुक-कम-हेल्पर मेनू से ऑटो-सिंक)
+  const s6DueR = p2Rows.length + 1;
+  const xlCcDue = getDueMonthsDisplay('cc');
+  const xlCchDue = getDueMonthsDisplay('cch');
+  p2Merges.push(`A${s6DueR}:C${s6DueR}`, `D${s6DueR}:F${s6DueR}`, `G${s6DueR}:I${s6DueR}`, `J${s6DueR}:M${s6DueR}`);
+  p2Rows.push({ height: 18, cells: [
+    {v:'कुकिंग कन्वर्जन बकाया माह', s:13}, null, null,
+    {v:xlCcDue || 'कोई नहीं', s:4}, null, null,
+    {v:'कुक-कम-हेल्पर मानदेय बकाया माह', s:13}, null, null,
+    {v:xlCchDue || 'कोई नहीं', s:4}, null, null, null
+  ]});
+
   // Sec 4: कुक कम हेल्पर की सूचना (आधार कार्ड संख्या सहित ऑटो-सिंक)
   const s4TitleR = p2Rows.length + 1;
   p2Merges.push(`A${s4TitleR}:M${s4TitleR}`);
@@ -6279,6 +6880,16 @@ document.addEventListener('wheel', function(e){
   }
 }, {passive:true});
 
+if(state.autoSyncShivira !== false || window._pendingShiviraSyncParam){
+  try{
+    if(window._pendingShiviraSyncParam){
+      window._syncFromShivira(false);
+      window._pendingShiviraSyncParam = false;
+    } else {
+      window._syncFromShivira(true);
+    }
+  }catch(e){}
+}
 render();
 initGoogleAnalytics();
 refreshLiveStats(true);
