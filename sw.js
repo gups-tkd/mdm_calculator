@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdm-calculator-v58';
+const CACHE_NAME = 'mdm-calculator-v59';
 const REMINDER_CACHE_NAME = 'mdm-reminder-meta-v1';
 const REMINDER_STATE_URL = './__mdm_reminder_state__.json';
 
@@ -94,9 +94,18 @@ async function evaluateAndNotifyFromSW() {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        ASSETS_TO_CACHE.map((url) =>
+          fetch(new Request(url, { cache: 'reload' }))
+            .then((resp) => {
+              if (resp && resp.ok) return cache.put(url, resp);
+            })
+            .catch(() => cache.add(url).catch(() => {}))
+        )
+      )
+    ).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -110,9 +119,9 @@ self.addEventListener('activate', (event) => {
             .map((k) => caches.delete(k))
         )
       )
+      .then(() => self.clients.claim())
       .then(() => evaluateAndNotifyFromSW())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('message', (event) => {
@@ -222,10 +231,10 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // Network-first for HTML navigation so GitHub updates load immediately
+  // Network-first (bypassing browser HTTP cache) so GitHub updates load immediately
   if (event.request.mode === 'navigate' || event.request.url.endsWith('.html')) {
     event.respondWith(
-      fetch(event.request)
+      fetch(new Request(event.request.url, { cache: 'no-cache' }))
         .then((resp) => {
           if (resp && resp.status === 200) {
             const clone = resp.clone();
