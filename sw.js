@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdm-calculator-v59';
+const CACHE_NAME = 'mdm-calculator-v60';
 const REMINDER_CACHE_NAME = 'mdm-reminder-meta-v1';
 const REMINDER_STATE_URL = './__mdm_reminder_state__.json';
 
@@ -11,7 +11,6 @@ const ASSETS_TO_CACHE = [
 
 function getISTInfo(nowDate) {
   const d = nowDate || new Date();
-  // Convert to IST (UTC + 05:30 = +330 minutes) reliably regardless of device timezone
   const utcMs = d.getTime() + d.getTimezoneOffset() * 60000;
   const ist = new Date(utcMs + 330 * 60000);
   const y = ist.getFullYear();
@@ -62,10 +61,8 @@ async function evaluateAndNotifyFromSW() {
     if (!cfg || cfg.enabled === false) return;
 
     const ist = getISTInfo(new Date());
-    // केवल 12:00 PM (720 मिनट) या उसके बाद ही सूचना दें
     if (ist.minutesOfDay < 12 * 60) return;
 
-    // अवकाश, रविवार, या पहले से दर्ज होने पर कोई मैसेज नहीं देना
     if (ist.dow === 0) return;
     if (isHolidayInConfig(ist.iso, cfg.holidays)) return;
     if (Array.isArray(cfg.entriesKeys) && cfg.entriesKeys.includes(ist.iso)) return;
@@ -92,6 +89,16 @@ async function evaluateAndNotifyFromSW() {
   } catch (e) {}
 }
 
+function cleanRedirectResponse(resp) {
+  if (!resp || !resp.redirected) return resp;
+  const body = resp.body ? resp.clone().body : null;
+  return new Response(body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers: resp.headers
+  });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
@@ -99,7 +106,7 @@ self.addEventListener('install', (event) => {
         ASSETS_TO_CACHE.map((url) =>
           fetch(new Request(url, { cache: 'reload' }))
             .then((resp) => {
-              if (resp && resp.ok) return cache.put(url, resp);
+              if (resp && resp.ok) return cache.put(url, cleanRedirectResponse(resp));
             })
             .catch(() => cache.add(url).catch(() => {}))
         )
@@ -148,7 +155,6 @@ self.addEventListener('message', (event) => {
           };
           await writeReminderState(nextState);
 
-          // Cancel any old scheduled trigger notifications and close active notification if today is now entered/holiday
           const ist = getISTInfo(new Date());
           const todayDone =
             !nextState.enabled ||
@@ -166,7 +172,6 @@ self.addEventListener('message', (event) => {
             }
           }
 
-          // Also schedule TimestampTrigger if supported by browser
           if (
             nextState.enabled &&
             data.nextTimestamp &&
@@ -189,7 +194,6 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Background wakeups even when the app is completely closed
 self.addEventListener('periodicsync', (event) => {
   if (event.tag === 'mdm-daily-12pm-check') {
     event.waitUntil(evaluateAndNotifyFromSW());
@@ -231,18 +235,19 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // Network-first (bypassing browser HTTP cache) so GitHub updates load immediately
+  // Network-first (no-store + redirect-safe) so GitHub Pages updates load immediately
   if (event.request.mode === 'navigate' || event.request.url.endsWith('.html')) {
     event.respondWith(
-      fetch(new Request(event.request.url, { cache: 'no-cache' }))
+      fetch(new Request(event.request.url, { cache: 'no-store' }))
         .then((resp) => {
-          if (resp && resp.status === 200) {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          const safeResp = cleanRedirectResponse(resp);
+          if (safeResp && safeResp.status === 200) {
+            const clone = safeResp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
           }
-          return resp;
+          return safeResp;
         })
-        .catch(() => caches.match(event.request).then((c) => c || caches.match('./index.html')))
+        .catch(() => caches.match('./index.html').then((c) => c || caches.match(event.request)))
     );
     return;
   }

@@ -3512,7 +3512,7 @@ function renderMore(){
       ${isAdminMode() ? `
       <div class="card" style="border:2px solid var(--header-bg);">
         <div class="row-between" style="margin-bottom:8px;">
-          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v57</span></div>
+          <div class="bold" style="color:var(--blue-dark);">🛡️ एडमिन लाइव आंकड़े <span class="badge badge-blue">v60</span></div>
           <div class="row" style="gap:6px;">
             <button type="button" class="btn btn-soft btn-sm" style="padding:4px 9px;font-size:11.5px;" onclick="refreshLiveStats(false);showToast('आंकड़े रिफ़्रेश हो गए ✓');">🔄</button>
             <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11.5px;" onclick="window._setAdminMode(false)">बंद करें</button>
@@ -3605,8 +3605,12 @@ function renderMore(){
         <div class="list-item" onclick="window._go('disclaimer')"><div class="row"><span>ℹ️</span><div><div class="bold">अस्वीकरण</div><div class="small muted">महत्वपूर्ण सूचना</div></div></div><span>›</span></div>
       </div>
 
+      <div class="card">
+        <button type="button" class="btn btn-soft btn-sm" style="width:100%;" onclick="window._forceUpdateApp()">🔄 ऐप का नया वर्ज़न रिफ़्रेश करें (आपका डेटा सुरक्षित रहेगा)</button>
+      </div>
+
       <div class="soft-card" style="text-align:center;font-size:13px;color:var(--blue-dark);">
-        <b>MDM Calculator</b> • आपका सारा हिसाब आपके फ़ोन में ही सुरक्षित रहता है — कभी अपलोड नहीं होता।
+        <b>MDM Calculator (v60)</b> • आपका सारा हिसाब आपके फ़ोन में ही सुरक्षित रहता है — कभी अपलोड नहीं होता।
       </div>
     </div>
     ${bottomNavHtml()}`;
@@ -4056,6 +4060,22 @@ window._importBackup = function(ev){
     }
   };
   reader.readAsText(f);
+};
+
+window._forceUpdateApp = async function(){
+  showToast('🔄 नया अपडेट जाँचा जा रहा है...');
+  try{
+    if('caches' in window){
+      const keys = await caches.keys();
+      await Promise.all(keys.filter(k => k !== 'mdm-reminder-meta-v1').map(k => caches.delete(k)));
+    }
+    if('serviceWorker' in navigator){
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+  }catch(e){}
+  const baseUrl = window.location.origin + window.location.pathname;
+  window.location.replace(baseUrl + '?v=' + Date.now());
 };
 
 function renderDisclaimer(){
@@ -6916,7 +6936,7 @@ window.addEventListener('pageshow', ()=>{ check12PMReminder(); });
           window.location.reload();
         }
       });
-      navigator.serviceWorker.register('./sw.js').then((reg) => {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
         reg.update().catch(() => {});
       }).catch(() => {});
     });
